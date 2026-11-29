@@ -181,16 +181,19 @@ def _hook_dit_forward(dit: "Anima", remove: bool):
 
 def _hook_forwards(remove: bool):
     if remove:
-        if hasattr(SelfCrossAttention, "negpip_orig_forward"):
-            if getattr(SelfCrossAttention.forward, "_negpip", False):
-                SelfCrossAttention.forward = SelfCrossAttention.negpip_orig_forward
-            del SelfCrossAttention.negpip_orig_forward
+        if getattr(SelfCrossAttention.forward, "_negpip", False):
+            SelfCrossAttention.forward = SelfCrossAttention.forward._negpip_orig
         return
 
-    SelfCrossAttention.negpip_orig_forward = SelfCrossAttention.forward
+    if getattr(SelfCrossAttention.forward, "_negpip", False):
+        return
+
+    # keep the original in the closure rather than on the class, so that a wrapper
+    # captured by another extension still works after NegPiP has been unhooked
+    orig_forward = SelfCrossAttention.forward
 
     @torch.inference_mode()
-    @wraps(SelfCrossAttention.negpip_orig_forward)
+    @wraps(orig_forward)
     def negpip_forward(
         self: SelfCrossAttention,
         x: torch.Tensor,
@@ -199,11 +202,11 @@ def _hook_forwards(remove: bool):
         transformer_options: Optional[dict] = {},
     ):
         if self.is_SelfAttn or context is None:
-            return self.negpip_orig_forward(x, context, rope_emb, transformer_options)
+            return orig_forward(self, x, context, rope_emb, transformer_options)
 
         negpip_mask: torch.Tensor = transformer_options.get("negpip_mask", None)
         if negpip_mask is None or negpip_mask.shape[1] != context.shape[1]:
-            return self.negpip_orig_forward(x, context, rope_emb, transformer_options)
+            return orig_forward(self, x, context, rope_emb, transformer_options)
 
         q = self.q_proj(x)
         context_k = context
@@ -234,6 +237,7 @@ def _hook_forwards(remove: bool):
         return self.compute_attention(q, k, v, transformer_options=transformer_options)
 
     negpip_forward._negpip = True
+    negpip_forward._negpip_orig = orig_forward
     SelfCrossAttention.forward = negpip_forward
 
 
