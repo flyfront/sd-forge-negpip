@@ -85,6 +85,10 @@ def _hook_get_learned_conditioning(model: "AnimaEngine", remove: bool):
             key = "Negative" if prompt.is_negative_prompt else "Positive"
             print(f"NegPiP Enable ({key}: {_count})")
 
+        # Other extensions rely on these names: they read "crossattn" / "c_negpip_mask"
+        # from this dict and pass the mask on as transformer_options["negpip_mask"]
+        # in their own forward paths. Renaming any of them breaks the combination
+        # silently: negative weights get applied as positive ones.
         return {
             "crossattn": torch.stack(crossattn, dim=0),
             "c_negpip_mask": torch.stack(negpip_mask, dim=0),
