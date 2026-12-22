@@ -24,7 +24,7 @@ SD1、SDXL、Anima は、画像の側だけがプロンプトを読みに行く�
 - infotext を貼り付けると、NegPiP を使っていてこの記録がない画像では `Image + Text` に、記録がある画像では `Image only` に切り替わります。NegPiP を使っていない画像では変わりません
 - 負の重みがあるときは、1 枚あたりの生成時間が 0.1～0.5 秒延びます(RTX 4090、1024×1024)
 
-API でも、リクエストの `infotext` に以前の画像の生成情報を入れれば、同じように切り替わります。`infotext` を使わずに以前の動作にするには、次のように書きます。`args` は順に、V-Scaling のオン・オフ、Strength、Negative Target です。`args` は `infotext` の内容より優先されます。
+API で以前の動作にするには、リクエストに次のように書きます。`args` は順に、V-Scaling のオン・オフ、Strength、Negative Target です。
 
 ```json
 "alwayson_scripts": {
