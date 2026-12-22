@@ -27,7 +27,7 @@ from backend import memory_management
 from backend.args import dynamic_args
 from backend.text_processing import emphasis, parsing
 from lib_negpip.anima import _hook_compile_conditions
-from lib_negpip.krea import _V_SCALING, build_mask, collapse_mask
+from lib_negpip.krea import _V_SCALING, build_mask, collapse_mask, neutralize_newlines
 from lib_negpip.utils import has_negative
 from modules import shared
 
@@ -626,6 +626,7 @@ def _weight_masks(multipliers: list[float], v_scaling: float = 0.0) -> tuple[lis
 
 def _encode_line(backend: _Backend, line: str, emphasis_name: str, v_scaling: float = 0.0) -> tuple[torch.Tensor, torch.Tensor]:
     tokens, multipliers = _tokenize_line_negpip(backend, line, emphasis_name)
+    multipliers = neutralize_newlines(backend.hf_tokenizer, tokens, multipliers)
     encoder_scales, mask = _weight_masks(multipliers, v_scaling)
 
     if all(w == 1.0 for w in multipliers):

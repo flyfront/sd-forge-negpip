@@ -53,6 +53,17 @@ def build_mask(image_mask: torch.Tensor, sign_mask: torch.Tensor, split: bool) -
     return sign_mask.unsqueeze(-1)
 
 
+def neutralize_newlines(hf_tokenizer, tokens: list[int], multipliers: list[float]) -> list[float]:
+    """
+    Never subtract a line break. It carries no concept of its own, and with only the
+    image reading the flipped values the whole picture falls apart (seen on MOSS-Image,
+    for a line break before as well as inside of the weighted text).
+    """
+    if not _IMAGE_ONLY:
+        return multipliers
+    return [1.0 if m < 0 and "\n" in hf_tokenizer.decode([t]) else m for t, m in zip(tokens, multipliers)]
+
+
 def collapse_mask(mask: torch.Tensor) -> torch.Tensor:
     """avoid the split attention when the image and text queries read the same values"""
     if _IMAGE_ONLY and mask.size(-1) > 1 and torch.equal(mask[..., :1], mask[..., 1:]):
@@ -290,6 +301,7 @@ def _encode_line(
     v_scaling: float = 0.0,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     tokens, multipliers = _tokenize_line_negpip(engine, line, emphasis_name)
+    multipliers = neutralize_newlines(_hf_tokenizer(engine), tokens, multipliers)
 
     neutral = [1.0] * len(multipliers)
     encoder_fade = min(max(v_scaling, 0.0), 1.0)
