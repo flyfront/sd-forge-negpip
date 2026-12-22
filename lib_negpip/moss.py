@@ -27,7 +27,7 @@ from backend import memory_management
 from backend.args import dynamic_args
 from backend.text_processing import emphasis, parsing
 from lib_negpip.anima import _hook_compile_conditions
-from lib_negpip.krea import _V_SCALING
+from lib_negpip.krea import _V_SCALING, build_mask, collapse_mask
 from lib_negpip.utils import has_negative
 from modules import shared
 
@@ -178,8 +178,8 @@ class _ExtensionBackend(_Backend):
         k = transformer.head_norm(block.k_norm, k, block.heads)
 
         m, imglen, image_mask, sign_mask = _text_masks(negpip_mask, v)
-        # Text queries always read sign-masked values. When image queries need
-        # different magnitudes, reuse this V tensor after text attention instead
+        # The last channel is what the text queries read. When image queries need
+        # different values, reuse this V tensor after text attention instead
         # of retaining a second head-expanded copy. (q and k are already projected
         # into fresh tensors, so writing into a chunk() view of qkv is safe.)
         v[:, imglen:] = v[:, imglen:] * sign_mask
@@ -252,8 +252,8 @@ class _NativeBackend(_Backend):
         if image_mask is None:
             out = nn.attention(q, k, v, block.q_norm, block.k_norm, pe, heads, options)
         else:
-            # nn.attention() with the queries split: text queries read the
-            # sign-masked values, image queries the magnitude-scaled ones
+            # nn.attention() with the queries split: text queries read the values
+            # of the last mask channel, image queries those of the first
             B, N, _ = q.shape
             q = q.view(B, N, heads, -1)
             k = k.view(B, N, heads, -1)
@@ -408,7 +408,7 @@ def _hook_get_learned_conditioning(model, remove: bool):
                 cache[line] = _encode_line(backend, line, emphasis_name, v_scaling)
             cond, mask = cache[line]
 
-            _count += int((mask[..., -1] < 0).sum())
+            _count += int((mask[..., 0] < 0).sum())
 
             crossattn.append(cond)
             negpip_mask.append(mask)
@@ -617,9 +617,9 @@ def _weight_masks(multipliers: list[float], v_scaling: float = 0.0) -> tuple[lis
         # Floor |w| so a zero weight still fades continuously from the sign-only
         # mask at Strength 0 instead of snapping to 0 for any Strength above it.
         image_mask = sign_mask * weights.abs().clamp_min(1e-4).pow(v_scaling)
-        mask = torch.stack((image_mask, sign_mask), dim=-1)
+        mask = build_mask(image_mask, sign_mask, split=True)
     else:
-        mask = sign_mask.unsqueeze(-1)
+        mask = build_mask(sign_mask, sign_mask, split=False)
 
     return encoder_scales, mask
 
@@ -668,6 +668,7 @@ def _hook_dit_forward(dit, remove: bool):
         if negpip_mask is not None:
             while negpip_mask.ndim > 3:
                 negpip_mask = negpip_mask.squeeze(1)
+            negpip_mask = collapse_mask(negpip_mask)
             transformer_options = {**(transformer_options or {}), "negpip_mask": negpip_mask}
 
         if transformer_options is None:

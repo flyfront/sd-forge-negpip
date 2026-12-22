@@ -15,11 +15,18 @@ from lib_negpip.moss import is_moss_image, patch_moss_negpip
 from lib_negpip.sd import patch_sd_negpip
 from lib_negpip.utils import (
     NEG_PATTERN,
+    TARGET_IMAGE,
+    TARGET_IMAGE_TEXT,
+    TARGET_KEY,
+    TARGET_LABEL,
+    TARGET_VALUE,
     any_negative,
     any_weighted,
     hr_dealer,
+    is_image_only,
     normalize_v_scaling,
     reset_prompt_cache,
+    target_from_infotext,
 )
 
 from modules import scripts
@@ -122,21 +129,36 @@ class NegPiP(scripts.Script):
                 info="Krea 2 / MOSS-Image only. Scales the attention values (V) of weighted tokens: sign(w) * |w| ** Strength",
             )
 
+        # outside the accordion: it applies with V-Scaling off too, and pasting the
+        # infotext of an older image switches it
+        target = gr.Radio(
+            choices=[TARGET_IMAGE, TARGET_IMAGE_TEXT],
+            value=TARGET_IMAGE,
+            label=TARGET_LABEL,
+            info='Krea 2 / MOSS-Image only. What negative weights act on; "Image + Text" is the behavior before 2026-12',
+        )
+
         self.infotext_fields = [
             (v_scaling, lambda d: "NegPiP V-Scaling" in d),
             (v_strength, "NegPiP V-Scaling"),
+            (target, target_from_infotext),
         ]
-        return [v_scaling, v_strength]
+        return [v_scaling, v_strength, target]
 
     def process_batch(
         self,
         p: "StableDiffusionProcessing",
         v_scaling: bool = False,
         v_strength: float = 1.0,
+        target: str = TARGET_IMAGE,
         *args,
         **kwargs,
     ):
         self.reset()
+
+        # recorded for every model on Forge Neo, although only Krea 2 and MOSS-Image use
+        # it: an image without the record switches the option when its infotext is pasted
+        image_only = is_image_only(target)
 
         if IS_NEO and not p.sd_model.is_webui_legacy_model():
             model_type = type(p.sd_model).__name__
@@ -171,6 +193,9 @@ class NegPiP(scripts.Script):
                         return
                 else:
                     patch_krea2_negpip(NegPiP)
+                krea.set_image_only(image_only)
+                if not image_only:
+                    print(f"{TARGET_LABEL}: {TARGET_IMAGE_TEXT}")
                 strength = normalize_v_scaling(v_scaling, v_strength)
                 if strength > 0.0:
                     krea.scope_v_scaling_method(p, "setup_conds", strength)
@@ -180,6 +205,8 @@ class NegPiP(scripts.Script):
 
             reset_prompt_cache(p)
             p.extra_generation_params["NegPiP"] = True
+            if image_only:
+                p.extra_generation_params[TARGET_KEY] = TARGET_VALUE
             self.active = True
             return
 
@@ -233,6 +260,8 @@ class NegPiP(scripts.Script):
         patch_sd_negpip(self, NegPiP)
         reset_prompt_cache(p)
         p.extra_generation_params["NegPiP"] = True
+        if IS_NEO and image_only:
+            p.extra_generation_params[TARGET_KEY] = TARGET_VALUE
         self.active = True
 
         if len(self.conds_all[0][0][1]) > 0:
