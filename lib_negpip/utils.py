@@ -1,6 +1,6 @@
 import math
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
     from modules.processing import StableDiffusionProcessing
@@ -57,6 +57,30 @@ def any_weighted(p: "StableDiffusionProcessing") -> bool:
     ]
 
     return any(uses_emphasis(x) for x in prompts)
+
+
+TARGET_LABEL = "NegPiP Negative Target"
+TARGET_IMAGE = "Image only"
+TARGET_IMAGE_TEXT = "Image + Text"
+
+# as recorded in the infotext
+TARGET_KEY = "NegPiP-Target"
+TARGET_VALUE = "Image-Only"
+
+
+def is_image_only(target) -> bool:
+    return "".join(str(target).lower().split()) != "image+text"
+
+
+def target_from_infotext(params: dict) -> Optional[str]:
+    """
+    only TARGET_IMAGE is recorded, so NegPiP without a target means "Image + Text"
+    (including every image made before the option existed); None keeps the user's choice
+    """
+    if "NegPiP" not in params:
+        return None
+    recorded = params.get(TARGET_KEY, TARGET_IMAGE_TEXT)
+    return TARGET_IMAGE if is_image_only(recorded) else TARGET_IMAGE_TEXT
 
 
 def normalize_v_scaling(enabled, strength) -> float:

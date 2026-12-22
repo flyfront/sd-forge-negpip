@@ -31,6 +31,51 @@ _V_SCALING: ContextVar[float] = ContextVar("negpip_v_scaling", default=0.0)
 _PATCHED_MODEL = None
 _PATCHED_DIT = None
 
+# Which queries read the sign-flipped values of a negative token. True: only the image
+# queries, so that the text stream keeps the meaning of the prompt through all blocks.
+# False: the text queries as well, the behavior before 2026-12.
+_IMAGE_ONLY = True
+
+
+def set_image_only(image_only: bool):
+    global _IMAGE_ONLY
+    _IMAGE_ONLY = bool(image_only)
+
+
+def build_mask(image_mask: torch.Tensor, sign_mask: torch.Tensor, split: bool) -> torch.Tensor:
+    """[tokens, 1] shared by all queries, or [tokens, 2] for (image queries, text queries)"""
+    # always two channels here, even without a negative token: the masks of all prompts
+    # in a batch are stacked. collapse_mask() drops the second one when it is not needed
+    if _IMAGE_ONLY:
+        return torch.stack((image_mask, torch.ones_like(sign_mask)), dim=-1)
+    if split:
+        return torch.stack((image_mask, sign_mask), dim=-1)
+    return sign_mask.unsqueeze(-1)
+
+
+def neutralize_whitespace(hf_tokenizer, tokens: list[int], multipliers: list[float]) -> list[float]:
+    """
+    Never subtract a line break or other bare whitespace. It carries no concept of its
+    own, and with only the image reading the flipped values the whole picture falls apart
+    (seen on MOSS-Image, for a line break before as well as inside of the weighted text).
+    """
+    if not _IMAGE_ONLY:
+        return multipliers
+
+    def is_whitespace(token: int) -> bool:
+        text = hf_tokenizer.decode([token])
+        # a token such as ",\n" counts as well
+        return not text.strip() or "\n" in text or "\r" in text
+
+    return [1.0 if m < 0 and is_whitespace(t) else m for t, m in zip(tokens, multipliers)]
+
+
+def collapse_mask(mask: torch.Tensor) -> torch.Tensor:
+    """avoid the split attention when the image and text queries read the same values"""
+    if _IMAGE_ONLY and mask.size(-1) > 1 and torch.equal(mask[..., :1], mask[..., 1:]):
+        return mask[..., :1]
+    return mask
+
 
 @contextmanager
 def v_scaling_scope(strength: float):
@@ -155,7 +200,7 @@ def _hook_get_learned_conditioning(model: "Krea2Engine", remove: bool):
                 cache[line] = _encode_line(engine, line, emphasis_name, v_scaling)
             cond, mask = cache[line]
 
-            _count += int((mask[..., -1] < 0).sum())
+            _count += int((mask[..., 0] < 0).sum())
 
             crossattn.append(cond)
             negpip_mask.append(mask)
@@ -262,6 +307,7 @@ def _encode_line(
     v_scaling: float = 0.0,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     tokens, multipliers = _tokenize_line_negpip(engine, line, emphasis_name)
+    multipliers = neutralize_whitespace(_hf_tokenizer(engine), tokens, multipliers)
 
     neutral = [1.0] * len(multipliers)
     encoder_fade = min(max(v_scaling, 0.0), 1.0)
@@ -300,9 +346,9 @@ def _encode_line(
         # Floor |w| so a zero weight still fades continuously from the sign-only
         # mask at Strength 0 instead of snapping to 0 for any Strength above it.
         image_mask = sign_mask * weights.abs().clamp_min(1e-4).pow(v_scaling)
-        mask = torch.stack((image_mask, sign_mask), dim=-1)
+        mask = build_mask(image_mask, sign_mask, split=True)
     else:
-        mask = sign_mask.unsqueeze(-1)
+        mask = build_mask(sign_mask, sign_mask, split=False)
 
     cond = _strip_template(cond, tokens)
     mask = _strip_template(mask.reshape(1, 1, mask.shape[0], mask.shape[1]), tokens)
@@ -376,6 +422,7 @@ def _hook_dit_forward(dit: "SingleStreamDiT", remove: bool):
         if negpip_mask is not None:
             if negpip_mask.ndim == 4:
                 negpip_mask = negpip_mask.squeeze(1)
+            negpip_mask = collapse_mask(negpip_mask)
             transformer_options = {**transformer_options, "negpip_mask": negpip_mask}
 
         return orig_forward(
@@ -429,8 +476,8 @@ def _hook_attn_forward(module: "Attention", remove: bool):
         image_mask = m[..., :1]
         sign_mask = m[..., -1:]
 
-        # Text queries always read sign-masked values. When image queries need
-        # different magnitudes, reuse this V tensor after text attention instead
+        # The last channel is what the text queries read. When image queries need
+        # different values, reuse this V tensor after text attention instead
         # of retaining a second head-expanded copy.
         v[:, :txtlen] = v[:, :txtlen] * sign_mask[:, :txtlen]
 
