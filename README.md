@@ -38,11 +38,12 @@ It cannot be used together with the original [sd-webui-negpip](https://github.co
 
 On MOSS-Image and Krea 2, `(word:-1.0)` is more effective than before. It happens less often that the thing you want to remove stays, or that the whole picture gets tinted or washed out. Updating the extension is all it takes. SD1, SDXL and Anima are unchanged.
 
-In return, a prompt with negative weights gives a different picture than before on MOSS-Image and Krea 2.
+Pictures made with negative weights on MOSS-Image and Krea 2 will not be identical to those from earlier versions. The previous behavior is still available when you need it:
 
-- Too strong? Use a smaller weight such as `(word:-0.5)`; for finer control, enable **NegPiP V-Scaling**
-- Prefer the previous behavior? Set **NegPiP Negative Target** to `Image + Text`. You can make it your default in **Settings → Defaults**
-- Reproducing an older picture? Paste its infotext, and the previous behavior is selected automatically. This does not happen through the API: pass `Image + Text` as the third argument of the NegPiP script
+- To reproduce an older picture, paste its infotext, and the previous behavior is selected automatically. This does not happen through the API: pass `Image + Text` as the third argument of the NegPiP script
+- To always use the previous behavior, set **NegPiP Negative Target** to `Image + Text`. You can make it your default in **Settings → Defaults**
+
+If the new behavior is too strong, use a smaller weight such as `(word:-0.5)`. For finer control, enable **NegPiP V-Scaling**.
 
 What changed is explained on [a separate page](docs/negative-target.md), with a diagram and the comparison.
 

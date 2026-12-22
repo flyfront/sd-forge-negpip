@@ -38,11 +38,12 @@ https://github.com/flyfront/sd-forge-negpip
 
 MOSS-Image と Krea 2 で、`(word:-1.0)` がこれまでより効きやすくなりました。「消したいものが残る」「画面全体に色がかぶる、白っぽくなる」といったことが起きにくくなっています。拡張を更新するだけで、この効き方になります。SD1、SDXL、Anima はこれまでと同じです。
 
-そのかわり、MOSS-Image と Krea 2 で負の重みを使うと、同じプロンプトでも以前とは違う絵になります。
+MOSS-Image と Krea 2 で負の重みを使った絵は、以前のバージョンとは同じになりません。以前の効き方も残してあるので、必要なときに切り替えられます。
 
-- 効きすぎるときは、`(word:-0.5)` のように重みを弱めてください。細かく調整したいときは「NegPiP V-Scaling」を有効にしてください
-- 以前の効き方がよいときは、「NegPiP Negative Target」を `Image + Text` にしてください。「Settings → Defaults」で既定値にもできます
 - 以前の画像を再現したいときは、その画像の infotext を貼り付ければ、自動で以前の効き方に切り替わります。API では切り替わらないので、NegPiP スクリプトの 3 番目の引数に `Image + Text` を渡してください
+- いつも以前の効き方で使いたいときは、「NegPiP Negative Target」を `Image + Text` にしてください。「Settings → Defaults」で既定値にもできます
+
+新しい効き方が強すぎるときは、`(word:-0.5)` のように重みを弱めてください。細かく調整したいときは「NegPiP V-Scaling」を有効にしてください。
 
 何を変えたのかは、図と比較結果つきで[別のページ](docs/negative-target_ja.md)にまとめています。
 
