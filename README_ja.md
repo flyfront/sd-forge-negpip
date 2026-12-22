@@ -41,7 +41,7 @@ MOSS-Image と Krea 2 で、`(word:-1.0)` がこれまでより効きやすく�
 MOSS-Image と Krea 2 で負の重みを使った絵は、以前のバージョンとは同じになりません。以前の効き方に戻すこともできます。
 
 - 以前の画像を再現したいときは、その画像の infotext を貼り付ければ、自動で以前の効き方に切り替わります
-- いつも以前の効き方で使いたいときは、「NegPiP Negative Target」を `Image + Text` にしてください。「Settings → Defaults」で既定値にもできます
+- いつも以前の効き方で使いたいときは、「NegPiP Negative Target」を `Image + Text` に変え、そのまま「Settings → Defaults」の「Apply」で保存してください。次の起動からも `Image + Text` が選ばれます。ほかに変えていた値も一緒に保存されるので、先に「View changes」で確認してください
 
 新しい効き方が強すぎるときは、`(word:-0.5)` のように重みを弱めてください。細かく調整したいときは「NegPiP V-Scaling」を有効にしてください。
 
