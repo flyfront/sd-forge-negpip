@@ -1,8 +1,8 @@
 # What Negative Weights Act On (MOSS-Image, Krea 2)
 
-[日本語版](negative-target_ja.md) | [Back to the README](../README.md#negative-weights-act-on-the-image-only-changed-in-2026-12)
+[日本語版](negative-target_ja.md) | [Back to the README](../README.md#negative-weights-work-better-now-2026-12)
 
-In 2026-12, negative weights such as `(word:-1.0)` changed on MOSS-Image and Krea 2: they now act on the image only, instead of on the image and the text. This page explains the difference. You do not need it to use the extension.
+In 2026-12, negative weights such as `(word:-1.0)` became more effective on MOSS-Image and Krea 2. They used to act on both the image and the text (the prompt), and now act on the image only. This page explains how that works. You do not need it to use the extension.
 
 ![Before: the reversed word also acts on the text. Now: only on the image](../img/negative-target.webp)
 
@@ -16,6 +16,13 @@ These models put the prompt and the image in one sequence. An image step runs th
 The text starts from the same state again in every step, so this happens across the blocks of each step, not over the steps. The difference in what is read is how the code works; that the concept blurs is our reading of the results, not something measured inside the models.
 
 SD1, SDXL and Anima read the prompt from the image side only, so they always worked like `Image only`.
+
+## The option and the infotext
+
+- In **NegPiP Negative Target**, `Image only` (default) is the current behavior and `Image + Text` the previous one
+- `Image only` is recorded in the infotext as `NegPiP-Target: Image-Only`; `Image + Text` is not recorded
+- Pasting an infotext selects `Image + Text` if the image used NegPiP without this record, and `Image only` if the record is there. An image without NegPiP leaves the option as it is
+- With a negative weight in the prompt, each image takes 0.1 to 0.5 seconds longer (1024×1024 on an RTX 4090)
 
 ## Results
 

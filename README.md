@@ -34,21 +34,18 @@ The V-Scaling accordion is labeled **NegPiP V-Scaling** (it was **NegPiP V-Scali
 - add `(foo:-1.0)` in the `positive prompt` to **remove** a concept
 - add `(bar:-1.0)` in the `negative prompt` to **enforce** a concept
 - For MOSS-Image and Krea 2, open **NegPiP V-Scaling** and use a positive weight such as `(word:1.5)` for stronger emphasis
-- For MOSS-Image and Krea 2, **NegPiP Negative Target** selects what negative weights act on; see the next section
 
-## Negative Weights Act on the Image Only (changed in 2026-12)
+## Negative Weights Work Better Now (2026-12)
 
-On MOSS-Image and Krea 2, negative weights now act on the image only. They used to act on the text as well, which could make `(word:-1.0)` too weak, or tint or wash out the whole picture. SD1, SDXL and Anima are not affected. For how it works, with a diagram and the comparison, see [What Negative Weights Act On](docs/negative-target.md).
+On MOSS-Image and Krea 2, `(word:-1.0)` is more effective than before. It happens less often that the thing you want to remove stays, or that the whole picture gets tinted or washed out. There is nothing to configure. SD1, SDXL and Anima are unchanged.
 
-| **NegPiP Negative Target** | Negative weights act on |
-| --- | --- |
-| `Image only` (default) | the image |
-| `Image + Text` | the image and the text, the behavior before this change |
+In return, a prompt with negative weights gives a different picture than before on MOSS-Image and Krea 2.
 
-- The same prompt gives a different image than before, and `-1.0` is usually stronger. If it is too strong, use a smaller weight such as `(word:-0.5)`; for finer control, enable **NegPiP V-Scaling**
-- To keep the previous behavior, select `Image + Text`. You can make it your default in **Settings → Defaults**
-- `Image only` is recorded in the infotext as `NegPiP-Target: Image-Only`; `Image + Text` is not recorded. When you paste the infotext of an image that used NegPiP without this record, i.e. one made before the change, the option switches to `Image + Text` by itself. API requests do not go through this: pass `Image + Text` as the third argument of the NegPiP script to reproduce an older image
-- With a negative weight in the prompt, each image takes slightly longer (0.1 to 0.5 seconds at 1024×1024 on an RTX 4090)
+- Too strong? Use a smaller weight such as `(word:-0.5)`; for finer control, enable **NegPiP V-Scaling**
+- Prefer the previous behavior? Set **NegPiP Negative Target** to `Image + Text`. You can make it your default in **Settings → Defaults**
+- Reproducing an older picture? Paste its infotext, and the previous behavior is selected automatically. This does not happen through the API: pass `Image + Text` as the third argument of the NegPiP script
+
+What changed is explained on [a separate page](docs/negative-target.md), with a diagram and the comparison.
 
 ## MOSS-Image Prompt Weighting
 
@@ -56,7 +53,7 @@ MOSS-Image comes to Forge Neo in two ways: Forge Neo's own support (since [Haomi
 
 - Weighted prompts are parsed with Forge Neo's prompt parser (the `Emphasis` setting applies), tokenized with the MOSS-Image chat template once around the whole prompt, and the weighted segments are tokenized so that they produce the same tokens as the plain prompt
 - Weight magnitudes are applied through Forge Neo's ComfyUI-compatible text encoder path (which both implementations use), interpolating each weighted token between the empty encoding and its own, i.e. the standard ComfyUI prompt weighting
-- Negative weights flip the sign of the token's attention values (V) in all 42 joint blocks of the DiT; the text-only refinement blocks are left alone. By default only the image tokens read the flipped values (see [above](#negative-weights-act-on-the-image-only-changed-in-2026-12)). The optional **V-Scaling** works as described in the Krea 2 section below: the image tokens read `sign(weight) × abs(weight) ** Strength`, the text tokens do not see the magnitude
+- Negative weights flip the sign of the token's attention values (V) in all 42 joint blocks of the DiT; the text-only refinement blocks are left alone. By default only the image tokens read the flipped values ([details](docs/negative-target.md)). The optional **V-Scaling** works as described in the Krea 2 section below: the image tokens read `sign(weight) × abs(weight) ** Strength`, the text tokens do not see the magnitude
 - A prompt without effective weights is encoded exactly as the implementation does on its own
 - In a layout prompt (a JSON object, e.g. written by [Regional Boxes](https://github.com/eduardoabreu81/sd-regional-boxes-neo) or Forge Neo's JSON Builder), weights are read only inside the captions (the scene `caption` and each item's `caption`); the words to render (`text`), `meta` and the boxes are data and stay verbatim, so the brackets of a box never count as emphasis. Plain prompt text after the layout (the JSON Builder's `Extra` field) is weighted as usual. A layout without weights is passed through untouched and does not activate the extension
 - `BREAK` is a plain word for MOSS-Image; while NegPiP is active it stays a plain word
