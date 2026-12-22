@@ -8,12 +8,12 @@ In 2026-12, negative weights such as `(word:-1.0)` became more effective on MOSS
 
 ## Why it matters
 
-These models put the prompt and the image in one sequence. An image step runs through dozens of blocks, and in every block each part reads all the others. A negative weight reverses what the word passes on (its attention values), so whatever reads it subtracts the concept.
+These models put the prompt and the image in one sequence. Each sampling step runs through dozens of blocks, and in every block each part reads all the others. A negative weight reverses what the word passes on (its attention values), so whatever reads it subtracts the concept.
 
 - `Image + Text` (before): the other words and the word itself read the reversed values too. The text drifts away from what you wrote, and what the image is supposed to subtract gets less clear from block to block
 - `Image only` (now): the image reads the reversed values, the text reads the original ones. The text keeps its meaning, and the image keeps subtracting the same concept
 
-The text starts from the same state again in every step, so this happens across the blocks of each step, not over the steps. The difference in what is read is how the code works; that the concept blurs is our reading of the results, not something measured inside the models.
+The text starts from the same state again in every step, so this happens from block to block within each step, not from step to step. Which parts read the reversed values is simply how the code works. That the concept gets less clear is our interpretation of the results; we have not measured it inside the models.
 
 SD1, SDXL and Anima read the prompt from the image side only, so they always worked like `Image only`.
 
@@ -40,10 +40,10 @@ About 200 images were compared at 1024×1024 with the same seeds (`krea2_turbo_f
 | --- | --- | --- |
 | Apple with `(red fruit:-1)` | before: red parts remain; now: almost entirely green or yellow | before: reddish in all 3, 2 of them washed out; now: green in all 3 |
 | The same in the middle of the prompt | before: red parts remain in all 3; now: green or yellow, one with a red spot | before: mixed; now: green or yellow in all 3 |
-| Girl with `(long hair:-1)` | both work; now the hair gets very short, boyish | both work |
-| Living room with `(television:-1)` | both work | both work |
-| Three negative weights at once | both work | before: an orange tint over all 3 pictures; now: natural colors, but the cat's face is deformed in one |
+| Girl with `(long hair:-1)` | effective before and now, but the hair now gets very short and boyish | effective before and now |
+| Living room with `(television:-1)` | effective before and now | effective before and now |
+| Three negative weights at once | effective before and now | before: an orange tint over all 3 pictures; now: natural colors, but the cat's face is deformed in one |
 | Negative weight in the negative prompt | not used at CFG 1 | about the same |
 
-- Too strong? On Krea 2, `-0.5` weakens it; with V-Scaling on, `-0.5` lands in between. On MOSS-Image, `-0.5` with V-Scaling on is close to `-1`
+- If it is too strong: on Krea 2, `-0.5` has only a slight effect, and `-0.5` with V-Scaling on is in between. On MOSS-Image, `-0.5` with V-Scaling on is close to `-1`
 - Two MOSS-Image pictures made with the new behavior had a deformed subject: the cat above, and a girl at `-0.5`. That is too few to tell whether the change is the cause
