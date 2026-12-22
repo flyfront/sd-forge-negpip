@@ -24,7 +24,7 @@ SD1, SDXL and Anima read the prompt from the image side only, so they always wor
 - Pasting an infotext selects `Image + Text` if the image used NegPiP without this record, and `Image only` if the record is there. An image without NegPiP leaves the option as it is
 - With a negative weight in the prompt, each image takes 0.1 to 0.5 seconds longer (1024×1024 on an RTX 4090)
 
-Through the API, the infotext does not switch the option. To use the previous behavior, add this to the request; the `args` are V-Scaling on/off, Strength, and Negative Target.
+This works through the API as well, if the request contains the older image's generation data as `infotext`. To use the previous behavior without `infotext`, add this to the request; the `args` are V-Scaling on/off, Strength, and Negative Target, and they take precedence over `infotext`.
 
 ```json
 "alwayson_scripts": {

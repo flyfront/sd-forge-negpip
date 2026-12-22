@@ -629,7 +629,9 @@ def _encode_line(backend: _Backend, line: str, emphasis_name: str, v_scaling: fl
     multipliers = neutralize_whitespace(backend.hf_tokenizer, tokens, multipliers)
     encoder_scales, mask = _weight_masks(multipliers, v_scaling)
 
-    if all(w == 1.0 for w in multipliers):
+    # comparing the tokens as well: for a prompt such as "a cat ( :-1)" no effective weight
+    # is left, but the raw line would still bring the brackets and the number along
+    if all(w == 1.0 for w in multipliers) and tokens == backend.token_ids(line):
         # identical to the implementation's own encoding
         cond = backend.encode(line)
     else:
