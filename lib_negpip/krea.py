@@ -53,15 +53,21 @@ def build_mask(image_mask: torch.Tensor, sign_mask: torch.Tensor, split: bool) -
     return sign_mask.unsqueeze(-1)
 
 
-def neutralize_newlines(hf_tokenizer, tokens: list[int], multipliers: list[float]) -> list[float]:
+def neutralize_whitespace(hf_tokenizer, tokens: list[int], multipliers: list[float]) -> list[float]:
     """
-    Never subtract a line break. It carries no concept of its own, and with only the
-    image reading the flipped values the whole picture falls apart (seen on MOSS-Image,
-    for a line break before as well as inside of the weighted text).
+    Never subtract a line break or other bare whitespace. It carries no concept of its
+    own, and with only the image reading the flipped values the whole picture falls apart
+    (seen on MOSS-Image, for a line break before as well as inside of the weighted text).
     """
     if not _IMAGE_ONLY:
         return multipliers
-    return [1.0 if m < 0 and "\n" in hf_tokenizer.decode([t]) else m for t, m in zip(tokens, multipliers)]
+
+    def is_whitespace(token: int) -> bool:
+        text = hf_tokenizer.decode([token])
+        # a token such as ",\n" counts as well
+        return not text.strip() or "\n" in text or "\r" in text
+
+    return [1.0 if m < 0 and is_whitespace(t) else m for t, m in zip(tokens, multipliers)]
 
 
 def collapse_mask(mask: torch.Tensor) -> torch.Tensor:
@@ -301,7 +307,7 @@ def _encode_line(
     v_scaling: float = 0.0,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     tokens, multipliers = _tokenize_line_negpip(engine, line, emphasis_name)
-    multipliers = neutralize_newlines(_hf_tokenizer(engine), tokens, multipliers)
+    multipliers = neutralize_whitespace(_hf_tokenizer(engine), tokens, multipliers)
 
     neutral = [1.0] * len(multipliers)
     encoder_fade = min(max(v_scaling, 0.0), 1.0)
