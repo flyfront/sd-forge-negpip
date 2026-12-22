@@ -24,6 +24,14 @@ SD1, SDXL and Anima read the prompt from the image side only, so they always wor
 - Pasting an infotext selects `Image + Text` if the image used NegPiP without this record, and `Image only` if the record is there. An image without NegPiP leaves the option as it is
 - With a negative weight in the prompt, each image takes 0.1 to 0.5 seconds longer (1024×1024 on an RTX 4090)
 
+Through the API, the infotext does not switch the option. To use the previous behavior, add this to the request; the `args` are V-Scaling on/off, Strength, and Negative Target.
+
+```json
+"alwayson_scripts": {
+  "NegPiP": { "args": [false, 1.0, "Image + Text"] }
+}
+```
+
 ## Results
 
 About 200 images were compared at 1024×1024 with the same seeds (`krea2_turbo_fp8_scaled`, `moss_image_sft_int8_convrot`, V-Scaling off unless noted).
