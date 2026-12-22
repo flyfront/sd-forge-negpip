@@ -36,7 +36,7 @@ It cannot be used together with the original [sd-webui-negpip](https://github.co
 
 ## Negative Weights Work Better Now (2026-12)
 
-On MOSS-Image and Krea 2, `(word:-1.0)` is more effective than before. It happens less often that the thing you want to remove stays, or that the whole picture gets tinted or washed out. There is nothing to configure. SD1, SDXL and Anima are unchanged.
+On MOSS-Image and Krea 2, `(word:-1.0)` is more effective than before. It happens less often that the thing you want to remove stays, or that the whole picture gets tinted or washed out. Updating the extension is all it takes. SD1, SDXL and Anima are unchanged.
 
 In return, a prompt with negative weights gives a different picture than before on MOSS-Image and Krea 2.
 
