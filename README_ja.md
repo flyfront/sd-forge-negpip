@@ -50,11 +50,9 @@ MOSS-Image と Krea 2 で負の重みを使った絵は、以前のバージョ�
 
 ## 作例
 
-MOSS-Image と Krea 2 の負の重みの作例は、2026-12 の変更前の動作(`Image + Text`)で生成したものです。
-
 ### MOSS-Image
 
-`moss_image_sft_int8_convrot`、Forge Neo 2.30 で生成(Euler、MOSS スケジュール、20 steps、CFG 3.0、1024×1024、同一シード)。
+`moss_image_sft_int8_convrot`、Forge Neo 2.34 で生成(Euler / Simple、20 steps、CFG 3.0、Shift 5.0、1024×1024、同一シード)。
 
 <table>
     <tr>
@@ -70,6 +68,8 @@ MOSS-Image と Krea 2 の負の重みの作例は、2026-12 の変更前の動�
 ```
 a cute cat sitting on a sofa in a living room, a red apple on the table
 ```
+
+正の重みの例は、Forge Neo 2.30 で生成(Euler、MOSS スケジュール、ほかは同じ)。
 
 <table>
     <tr>
@@ -92,7 +92,7 @@ a cute cat sitting on a sofa in a living room, red theme, (blue theme:2.0)
 
 ### Krea 2
 
-`krea2_turbo_fp8_scaled`、Forge Neo 2.29 で生成(Euler、8 steps、CFG 1.0、1024×1024、同一シード)。
+`krea2_turbo_fp8_scaled`、Forge Neo 2.34 で生成(Euler / Simple、8 steps、CFG 1.0、Shift 1.15、1024×1024、同一シード)。
 
 <table>
     <tr>
@@ -108,6 +108,8 @@ a cute cat sitting on a sofa in a living room, red theme, (blue theme:2.0)
 ```
 a cute cat sitting on a sofa in a living room
 ```
+
+正の重みの例は、Forge Neo 2.29 で生成(Euler / Normal、ほかは同じ)。
 
 <table>
     <tr>

@@ -50,11 +50,9 @@ What changed is explained on [a separate page](docs/negative-target.md), with a 
 
 ## Examples
 
-The MOSS-Image and Krea 2 examples with a negative weight were made before the change of 2026-12, i.e. with `Image + Text`.
-
 ### MOSS-Image
 
-Generated with `moss_image_sft_int8_convrot` on Forge Neo 2.30 (Euler, MOSS schedule, 20 steps, CFG 3.0, 1024×1024, same seed).
+Generated with `moss_image_sft_int8_convrot` on Forge Neo 2.34 (Euler / Simple, 20 steps, CFG 3.0, Shift 5.0, 1024×1024, same seed).
 
 <table>
     <tr>
@@ -70,6 +68,8 @@ Generated with `moss_image_sft_int8_convrot` on Forge Neo 2.30 (Euler, MOSS sche
 ```
 a cute cat sitting on a sofa in a living room, a red apple on the table
 ```
+
+The examples with a positive weight were generated on Forge Neo 2.30 (Euler, MOSS schedule, otherwise the same).
 
 <table>
     <tr>
@@ -92,7 +92,7 @@ Without this extension, the weight in `(blue theme:2.0)` is ignored and the room
 
 ### Krea 2
 
-Generated with `krea2_turbo_fp8_scaled` on Forge Neo 2.29 (Euler, 8 steps, CFG 1.0, 1024×1024, same seed).
+Generated with `krea2_turbo_fp8_scaled` on Forge Neo 2.34 (Euler / Simple, 8 steps, CFG 1.0, Shift 1.15, 1024×1024, same seed).
 
 <table>
     <tr>
@@ -108,6 +108,8 @@ Generated with `krea2_turbo_fp8_scaled` on Forge Neo 2.29 (Euler, 8 steps, CFG 1
 ```
 a cute cat sitting on a sofa in a living room
 ```
+
+The examples with a positive weight were generated on Forge Neo 2.29 (Euler / Normal, otherwise the same).
 
 <table>
     <tr>

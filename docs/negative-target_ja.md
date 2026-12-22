@@ -34,6 +34,14 @@ API で以前の動作にするには、リクエストに次のように書き�
 
 ## 比較結果
 
+MOSS-Image で `a red apple` に `-1.0` を付けた例です(同一シード)。
+
+| 負の重みなし | 以前(`Image + Text`) | 今(`Image only`) |
+| --- | --- | --- |
+| <img src="../img/moss-base.webp" width=256> | <img src="../img/moss-negpip-before.webp" width=256> | <img src="../img/moss-negpip.webp" width=256> |
+
+以前はリンゴと一緒に猫まで変わっていましたが、今はリンゴだけが消えます。
+
 1024×1024、同じ seed で約 200 枚を比べました(`krea2_turbo_fp8_scaled`、`moss_image_sft_int8_convrot`。特に書いていなければ V-Scaling オフ)。
 
 | 題材 | Krea 2 | MOSS-Image |

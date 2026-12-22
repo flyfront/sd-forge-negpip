@@ -34,6 +34,14 @@ To use the previous behavior through the API, add this to the request. The `args
 
 ## Results
 
+MOSS-Image with `-1.0` on `a red apple` (same seed):
+
+| No negative weight | Before (`Image + Text`) | Now (`Image only`) |
+| --- | --- | --- |
+| <img src="../img/moss-base.webp" width=256> | <img src="../img/moss-negpip-before.webp" width=256> | <img src="../img/moss-negpip.webp" width=256> |
+
+Before, the cat changed along with the apple. Now only the apple is gone.
+
 About 200 images were compared at 1024×1024 with the same seeds (`krea2_turbo_fp8_scaled`, `moss_image_sft_int8_convrot`, V-Scaling off unless noted).
 
 | Subject | Krea 2 | MOSS-Image |
