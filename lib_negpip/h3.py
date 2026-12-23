@@ -11,8 +11,9 @@
 # The refiner over the text alone gets no transformer_options and so keeps the original values.
 
 import copy
+import unicodedata
 import weakref
-from functools import wraps
+from functools import lru_cache, wraps
 from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
@@ -49,8 +50,8 @@ def _unsupported(model, dit) -> Optional[str]:
         return "the text engine has no tokens"
     if hasattr(engine, "donor_tokenizer"):
         return "this text encoder uses the tokens of another model"
-    if not getattr(getattr(getattr(engine, "tokenizer", None), "tokenizer", None), "is_fast", False):
-        return "the tokenizer cannot tell the positions of its tokens"
+    if not hasattr(getattr(getattr(engine, "tokenizer", None), "tokenizer", None), "convert_ids_to_tokens"):
+        return "the tokenizer cannot tell the text of its tokens"
     if not hasattr(dit, "blocks"):
         return "the DiT has no blocks"
     return None
@@ -156,24 +157,60 @@ def _parse_line(line: str, emphasis_name: str) -> tuple[str, list[float]]:
             segment, weight = " BREAK ", 1.0
         elif emphasis_name == "Ignore":
             weight = 1.0
+        # as Qwen's tokenizer does, so that its tokens can be matched to the characters
+        segment = unicodedata.normalize("NFC", segment)
         text += segment
         char_weights.extend([weight] * len(segment))
     return text, char_weights
 
 
-def _token_weights(hf_tokenizer, text: str, char_weights: list[float]) -> tuple[list[int], list[float]]:
+@lru_cache(maxsize=1)
+def _byte_decoder() -> dict[str, int]:
+    """the characters a byte-level BPE (GPT-2, Qwen) writes the bytes of its tokens with"""
+    printable = [*range(ord("!"), ord("~") + 1), *range(ord("¡"), ord("¬") + 1), *range(ord("®"), ord("ÿ") + 1)]
+    decoder = {chr(b): b for b in printable}
+    others = [b for b in range(256) if b not in printable]
+    decoder.update({chr(256 + n): b for n, b in enumerate(others)})
+    return decoder
+
+
+def _token_spans(hf_tokenizer, text: str, tokens: list[int]) -> Optional[list[range]]:
+    """
+    the characters of the text each token covers, or None when the tokens do not spell it.
+    Forge loads the Python tokenizer, which has no return_offsets_mapping
+    """
+    char_of_byte = [i for i, c in enumerate(text) for _ in c.encode("utf-8", "surrogatepass")]
+    decoder = _byte_decoder()
+    added = hf_tokenizer.get_added_vocab()
+
+    spans = []
+    spelled = b""
+    for token in hf_tokenizer.convert_ids_to_tokens(tokens):
+        start = len(spelled)
+        spelled += token.encode("utf-8") if token in added else bytes(decoder[c] for c in token)
+        chars = char_of_byte[start : len(spelled)]
+        # a token may hold only some bytes of a character
+        spans.append(range(chars[0], chars[-1] + 1) if chars else range(0))
+    return spans if spelled == text.encode("utf-8", "surrogatepass") else None
+
+
+def _token_weights(hf_tokenizer, text: str, char_weights: list[float]) -> tuple[list[int], Optional[list[float]]]:
     """
     tokens of the whole text, each with the weight of its first letter or digit, or else of
     its first visible character: the BPE merges a space or a comma into the start of a word
     (" red", ",d" + "og"), and that belongs to the segment before
     """
-    encoded = hf_tokenizer(text, add_special_tokens=False, return_offsets_mapping=True)
+    tokens = list(hf_tokenizer(text, add_special_tokens=False)["input_ids"])
+    spans = _token_spans(hf_tokenizer, text, tokens)
+    if spans is None:
+        return tokens, None
+
     weights = []
-    for start, end in encoded["offset_mapping"]:
-        visible = [i for i in range(start, end) if not text[i].isspace()]
+    for span in spans:
+        visible = [i for i in span if not text[i].isspace()]
         position = next((i for i in visible if text[i].isalnum()), visible[0] if visible else None)
         weights.append(1.0 if position is None else char_weights[position])
-    return list(encoded["input_ids"]), weights
+    return tokens, weights
 
 
 def _build_mask(model, text: str, char_weights: list[float], length: int, v_scaling: float) -> torch.Tensor:
@@ -192,7 +229,12 @@ def _build_mask(model, text: str, char_weights: list[float], length: int, v_scal
     count = len(tokens)
     expected = count * (2 if twice else 1)
 
-    if tokens != [token for token, _ in engine.tokens(text)[0]] or expected > length or (expected != length and not pictures):
+    if (
+        multipliers is None
+        or tokens != [token for token, _ in engine.tokens(text)[0]]
+        or expected > length
+        or (expected != length and not pictures)
+    ):
         print("NegPiP: the tokens of the prompt do not match those of the text encoder; its weights are ignored")
         return mask
 
