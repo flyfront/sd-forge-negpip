@@ -42,12 +42,34 @@ def set_image_only(image_only: bool):
     _IMAGE_ONLY = bool(image_only)
 
 
-def build_mask(image_mask: torch.Tensor, sign_mask: torch.Tensor, split: bool) -> torch.Tensor:
-    """[tokens, 1] shared by all queries, or [tokens, 2] for (image queries, text queries)"""
+# Experiment: scale the values around the mean of the unweighted tokens instead of around
+# zero, so that a negative weight does not flip what all tokens have in common. Only with
+# _IMAGE_ONLY; the older behavior stays as it was, to reproduce older images.
+_CENTERED = False
+
+
+def set_centered(centered: bool):
+    global _CENTERED
+    _CENTERED = bool(centered)
+
+
+def build_mask(
+    image_mask: torch.Tensor,
+    sign_mask: torch.Tensor,
+    split: bool,
+    reference: Optional[torch.Tensor] = None,
+) -> torch.Tensor:
+    """
+    [tokens, 1] shared by all queries, or [tokens, 2] for (image queries, text queries);
+    a third channel marks the reference tokens of the centered values (split_reference)
+    """
     # always two channels here, even without a negative token: the masks of all prompts
     # in a batch are stacked. collapse_mask() drops the second one when it is not needed
     if _IMAGE_ONLY:
-        return torch.stack((image_mask, torch.ones_like(sign_mask)), dim=-1)
+        channels = [image_mask, torch.ones_like(sign_mask)]
+        if _CENTERED and reference is not None:
+            channels.append(reference.to(image_mask))
+        return torch.stack(channels, dim=-1)
     if split:
         return torch.stack((image_mask, sign_mask), dim=-1)
     return sign_mask.unsqueeze(-1)
@@ -62,12 +84,84 @@ def neutralize_whitespace(hf_tokenizer, tokens: list[int], multipliers: list[flo
     if not _IMAGE_ONLY:
         return multipliers
 
-    def is_whitespace(token: int) -> bool:
-        text = hf_tokenizer.decode([token])
-        # a token such as ",\n" counts as well
-        return not text.strip() or "\n" in text or "\r" in text
+    return [1.0 if m < 0 and _is_whitespace(hf_tokenizer.decode([t])) else m for t, m in zip(tokens, multipliers)]
 
-    return [1.0 if m < 0 and is_whitespace(t) else m for t, m in zip(tokens, multipliers)]
+
+def _is_whitespace(text: str) -> bool:
+    # a token such as ",\n" counts as well
+    return not text.strip() or "\n" in text or "\r" in text
+
+
+def reference_tokens(hf_tokenizer, tokens: list[int], multipliers: list[float]) -> Optional[torch.Tensor]:
+    """
+    1 for the tokens whose mean value the centered values are scaled around, else 0:
+    unweighted, and neither special tokens nor whitespace, whose values are outliers
+    """
+    if not (_CENTERED and _IMAGE_ONLY):
+        return None
+
+    special = set(getattr(hf_tokenizer, "all_special_ids", ()))
+
+    def is_reference(token: int, multiplier: float) -> bool:
+        if multiplier != 1.0 or token in special:
+            return False
+        text = hf_tokenizer.decode([token])
+        return not _is_whitespace(text) and not (text.startswith("<|") and text.endswith("|>"))
+
+    return torch.tensor([float(is_reference(t, m)) for t, m in zip(tokens, multipliers)], dtype=torch.float32)
+
+
+def pad_mask(mask: torch.Tensor, length: int) -> torch.Tensor:
+    """extend [..., tokens, channels] with neutral tokens, which are no reference tokens"""
+    padded = F.pad(mask, (0, 0, 0, length - mask.shape[-2]), value=1.0)
+    if mask.shape[-1] > 2:
+        padded[..., mask.shape[-2] :, 2] = 0.0
+    return padded
+
+
+def split_reference(mask: torch.Tensor) -> tuple[torch.Tensor, Optional[torch.Tensor]]:
+    """(the mask as other extensions know it, the reference channel or None)"""
+    if mask.size(-1) > 2:
+        return mask[..., :2], mask[..., 2:]
+    return mask, None
+
+
+def with_mask(transformer_options: Optional[dict], mask: torch.Tensor) -> dict:
+    """transformer_options with what the attention hooks read"""
+    mask, reference = split_reference(mask)
+    options = {**(transformer_options or {}), "negpip_mask": collapse_mask(mask)}
+    if reference is not None:
+        options["negpip_reference"] = reference
+    return options
+
+
+def text_reference(transformer_options: Optional[dict], batch: int, txtlen: int) -> Optional[torch.Tensor]:
+    """the reference channel [batch, txtlen, 1], repeated like the mask, or None"""
+    reference = (transformer_options or {}).get("negpip_reference", None)
+    if reference is None:
+        return None
+    if (repeat := (batch // reference.size(0))) > 1:
+        reference = reference.repeat(repeat, 1, 1)
+    return reference[:, :txtlen]
+
+
+def scale_values(v: torch.Tensor, weight: torch.Tensor, reference: Optional[torch.Tensor] = None) -> torch.Tensor:
+    """
+    the attention values of the text tokens [..., tokens, features] scaled by the weights
+    [..., tokens, 1]: around zero, or around the mean of the reference tokens
+    """
+    if reference is None:
+        return v * weight
+
+    values = v.float()
+    weight = weight.to(values)
+    reference = reference.to(values)
+    count = reference.sum(dim=-2, keepdim=True)
+    mean = (values * reference).sum(dim=-2, keepdim=True) / count.clamp_min(1.0)
+    # without any reference token (everything is weighted): the mean of all tokens
+    mean = torch.where(count > 0, mean, values.mean(dim=-2, keepdim=True))
+    # mean + 1 * (v - mean) is not exactly v
+    return torch.where(weight == 1.0, values, mean + weight * (values - mean)).to(v.dtype)
 
 
 def collapse_mask(mask: torch.Tensor) -> torch.Tensor:
@@ -337,6 +431,7 @@ def _encode_line(
     else:
         cond = _encode_tokens(engine, [tokens])
 
+    reference = reference_tokens(_hf_tokenizer(engine), tokens, multipliers)
     weights = torch.tensor(multipliers, dtype=torch.float32)
     ones = torch.ones_like(weights)
     sign_mask = torch.where(weights < 0, -ones, ones)
@@ -346,15 +441,15 @@ def _encode_line(
         # Floor |w| so a zero weight still fades continuously from the sign-only
         # mask at Strength 0 instead of snapping to 0 for any Strength above it.
         image_mask = sign_mask * weights.abs().clamp_min(1e-4).pow(v_scaling)
-        mask = build_mask(image_mask, sign_mask, split=True)
+        mask = build_mask(image_mask, sign_mask, split=True, reference=reference)
     else:
-        mask = build_mask(sign_mask, sign_mask, split=False)
+        mask = build_mask(sign_mask, sign_mask, split=False, reference=reference)
 
     cond = _strip_template(cond, tokens)
     mask = _strip_template(mask.reshape(1, 1, mask.shape[0], mask.shape[1]), tokens)
 
     if mask.shape[1] < cond.shape[1]:
-        mask = F.pad(mask, (0, 0, 0, cond.shape[1] - mask.shape[1]), value=1.0)
+        mask = pad_mask(mask, cond.shape[1])
     elif mask.shape[1] > cond.shape[1]:
         mask = mask[:, : cond.shape[1]]
 
@@ -422,8 +517,7 @@ def _hook_dit_forward(dit: "SingleStreamDiT", remove: bool):
         if negpip_mask is not None:
             if negpip_mask.ndim == 4:
                 negpip_mask = negpip_mask.squeeze(1)
-            negpip_mask = collapse_mask(negpip_mask)
-            transformer_options = {**transformer_options, "negpip_mask": negpip_mask}
+            transformer_options = with_mask(transformer_options, negpip_mask)
 
         return orig_forward(
             x,
@@ -500,7 +594,10 @@ def _hook_attn_forward(module: "Attention", remove: bool):
             out_txt = attention_function(q[:, :, :txtlen], k, v, module.heads, mask=txt_mask, skip_reshape=True, transformer_options=transformer_options)
 
             image_ratio = (image_mask * sign_mask).unsqueeze(1)
-            v[:, :, :txtlen] = v[:, :, :txtlen] * image_ratio[:, :, :txtlen]
+            reference = text_reference(transformer_options, x.size(0), txtlen)
+            if reference is not None:
+                reference = reference.unsqueeze(1)
+            v[:, :, :txtlen] = scale_values(v[:, :, :txtlen], image_ratio[:, :, :txtlen], reference)
             out_img = attention_function(q[:, :, txtlen:], k, v, module.heads, mask=img_mask, skip_reshape=True, transformer_options=transformer_options)
             out = torch.cat((out_txt, out_img), dim=1)
         return module.wo(out * F.sigmoid(gate))

@@ -138,12 +138,15 @@ class NegPiP(scripts.Script):
             info='Krea 2 / MOSS-Image only. What negative weights act on; "Image + Text" is the behavior before 2026-12',
         )
 
+        # experiment, for comparisons through the API: the component only reserves the argument
+        centered = gr.Checkbox(value=False, label="Experiment: centered values", visible=False)
+
         self.infotext_fields = [
             (v_scaling, lambda d: "NegPiP V-Scaling" in d),
             (v_strength, "NegPiP V-Scaling"),
             (target, target_from_infotext),
         ]
-        return [v_scaling, v_strength, target]
+        return [v_scaling, v_strength, target, centered]
 
     def process_batch(
         self,
@@ -151,6 +154,7 @@ class NegPiP(scripts.Script):
         v_scaling: bool = False,
         v_strength: float = 1.0,
         target: str = TARGET_IMAGE,
+        centered: bool = False,
         *args,
         **kwargs,
     ):
@@ -196,6 +200,11 @@ class NegPiP(scripts.Script):
                 krea.set_image_only(image_only)
                 if not image_only:
                     print(f"{TARGET_LABEL}: {TARGET_IMAGE_TEXT}")
+                centered = centered is True and image_only
+                krea.set_centered(centered)
+                if centered:
+                    p.extra_generation_params["NegPiP-Centered"] = True
+                    print("NegPiP: centered values (experiment)")
                 strength = normalize_v_scaling(v_scaling, v_strength)
                 if strength > 0.0:
                     krea.scope_v_scaling_method(p, "setup_conds", strength)

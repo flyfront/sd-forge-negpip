@@ -21,13 +21,21 @@ if TYPE_CHECKING:
     from modules.prompt_parser import SdConditioning
 
 import torch
-import torch.nn.functional as F
 
 from backend import memory_management
 from backend.args import dynamic_args
 from backend.text_processing import emphasis, parsing
 from lib_negpip.anima import _hook_compile_conditions
-from lib_negpip.krea import _V_SCALING, build_mask, collapse_mask, neutralize_whitespace
+from lib_negpip.krea import (
+    _V_SCALING,
+    build_mask,
+    neutralize_whitespace,
+    pad_mask,
+    reference_tokens,
+    scale_values,
+    text_reference,
+    with_mask,
+)
 from lib_negpip.utils import has_negative
 from modules import shared
 
@@ -194,7 +202,10 @@ class _ExtensionBackend(_Backend):
             out = transformer.kernels.attention(q, k, v, transformer_options=options)
         else:
             out_txt = transformer.kernels.attention(q[:, :, imglen:], k, v, transformer_options=options)
-            v[:, :, imglen:] = v[:, :, imglen:] * (image_mask * sign_mask).unsqueeze(1)
+            reference = text_reference(options, v.size(0), v.size(2) - imglen)
+            if reference is not None:
+                reference = reference.unsqueeze(1)
+            v[:, :, imglen:] = scale_values(v[:, :, imglen:], (image_mask * sign_mask).unsqueeze(1), reference)
             out_img = transformer.kernels.attention(q[:, :, :imglen], k, v, transformer_options=options)
             out = torch.cat((out_img, out_txt), dim=1)
 
@@ -263,7 +274,8 @@ class _NativeBackend(_Backend):
                 q, k = nn.ck.rms_rope_split_half(q, k, pe, q_scale, k_scale, block.q_norm.eps)
             q, k = q.flatten(2), k.flatten(2)
             out_txt = nn.attention_function(q[:, imglen:], k, v, heads, transformer_options=options)
-            v[:, imglen:] = v[:, imglen:] * (image_mask * sign_mask)
+            reference = text_reference(options, v.size(0), v.size(1) - imglen)
+            v[:, imglen:] = scale_values(v[:, imglen:], image_mask * sign_mask, reference)
             out_img = nn.attention_function(q[:, :imglen], k, v, heads, transformer_options=options)
             out = torch.cat((out_img, out_txt), dim=1)
 
@@ -594,7 +606,11 @@ def _tokenize_line_negpip(backend: _Backend, line: str, emphasis_name: str) -> t
     return tokens, multipliers
 
 
-def _weight_masks(multipliers: list[float], v_scaling: float = 0.0) -> tuple[list[float], torch.Tensor]:
+def _weight_masks(
+    multipliers: list[float],
+    v_scaling: float = 0.0,
+    reference: Optional[torch.Tensor] = None,
+) -> tuple[list[float], torch.Tensor]:
     """
     split the per-token prompt weights between the text encoder and the attention
     values, exactly as krea._encode_line does; returns (encoder_scales, mask) where
@@ -617,9 +633,9 @@ def _weight_masks(multipliers: list[float], v_scaling: float = 0.0) -> tuple[lis
         # Floor |w| so a zero weight still fades continuously from the sign-only
         # mask at Strength 0 instead of snapping to 0 for any Strength above it.
         image_mask = sign_mask * weights.abs().clamp_min(1e-4).pow(v_scaling)
-        mask = build_mask(image_mask, sign_mask, split=True)
+        mask = build_mask(image_mask, sign_mask, split=True, reference=reference)
     else:
-        mask = build_mask(sign_mask, sign_mask, split=False)
+        mask = build_mask(sign_mask, sign_mask, split=False, reference=reference)
 
     return encoder_scales, mask
 
@@ -627,7 +643,8 @@ def _weight_masks(multipliers: list[float], v_scaling: float = 0.0) -> tuple[lis
 def _encode_line(backend: _Backend, line: str, emphasis_name: str, v_scaling: float = 0.0) -> tuple[torch.Tensor, torch.Tensor]:
     tokens, multipliers = _tokenize_line_negpip(backend, line, emphasis_name)
     multipliers = neutralize_whitespace(backend.hf_tokenizer, tokens, multipliers)
-    encoder_scales, mask = _weight_masks(multipliers, v_scaling)
+    reference = reference_tokens(backend.hf_tokenizer, tokens, multipliers)
+    encoder_scales, mask = _weight_masks(multipliers, v_scaling, reference)
 
     # comparing the tokens as well: for a prompt such as "a cat ( :-1)" no effective weight
     # is left, but the raw line would still bring the brackets and the number along
@@ -642,7 +659,7 @@ def _encode_line(backend: _Backend, line: str, emphasis_name: str, v_scaling: fl
         raise RuntimeError(f"Unexpected MOSS-Image conditioning shape: expected 2 dimensions, got {tuple(cond.shape)}")
 
     if mask.shape[0] < cond.shape[0]:
-        mask = F.pad(mask, (0, 0, 0, cond.shape[0] - mask.shape[0]), value=1.0)
+        mask = pad_mask(mask, cond.shape[0])
     elif mask.shape[0] > cond.shape[0]:
         mask = mask[: cond.shape[0]]
 
@@ -671,8 +688,7 @@ def _hook_dit_forward(dit, remove: bool):
         if negpip_mask is not None:
             while negpip_mask.ndim > 3:
                 negpip_mask = negpip_mask.squeeze(1)
-            negpip_mask = collapse_mask(negpip_mask)
-            transformer_options = {**(transformer_options or {}), "negpip_mask": negpip_mask}
+            transformer_options = with_mask(transformer_options, negpip_mask)
 
         if transformer_options is None:
             return orig_forward(x, timestep, context, **kwargs)
