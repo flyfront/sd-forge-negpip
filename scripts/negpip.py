@@ -7,7 +7,7 @@ if TYPE_CHECKING:
 import gradio as gr
 import torch
 from lib_negpip import IS_NEO, INCOMPATIBLE_EXTENSIONS
-from lib_negpip import krea
+from lib_negpip import weighting
 from lib_negpip.anima import patch_anima_negpip
 from lib_negpip.krea import patch_krea2_negpip
 from lib_negpip import moss
@@ -193,13 +193,13 @@ class NegPiP(scripts.Script):
                         return
                 else:
                     patch_krea2_negpip(NegPiP)
-                krea.set_image_only(image_only)
+                weighting.set_image_only(image_only)
                 if not image_only:
                     print(f"{TARGET_LABEL}: {TARGET_IMAGE_TEXT}")
                 strength = normalize_v_scaling(v_scaling, v_strength)
                 if strength > 0.0:
-                    krea.scope_v_scaling_method(p, "setup_conds", strength)
-                    krea.scope_v_scaling_method(p, "calculate_hr_conds", strength)
+                    weighting.scope_v_scaling_method(p, "setup_conds", strength)
+                    weighting.scope_v_scaling_method(p, "calculate_hr_conds", strength)
                     p.extra_generation_params["NegPiP V-Scaling"] = strength
                     print(f"NegPiP V-Scaling: {strength}")
 

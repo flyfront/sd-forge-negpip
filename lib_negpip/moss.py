@@ -26,10 +26,9 @@ import torch.nn.functional as F
 from backend import memory_management
 from backend.args import dynamic_args
 from backend.text_processing import emphasis, parsing
-from lib_negpip import krea
-from lib_negpip.anima import _hook_compile_conditions
-from lib_negpip.krea import _V_SCALING, build_mask, collapse_mask, neutralize_whitespace
+from lib_negpip.conditioning import hook_compile_conditions
 from lib_negpip.utils import has_negative
+from lib_negpip.weighting import build_mask, collapse_mask, image_only, neutralize_whitespace, v_scaling_strength
 from modules import shared
 
 _PATCHED_MODEL = None
@@ -344,7 +343,7 @@ def patch_moss_negpip(cls: "NegPiP", *, unpatch=False) -> bool:
         if _PATCHED_DIT is not None:
             _hook_dit_forward(_PATCHED_DIT, True)
             _hook_block_forwards(_PATCHED_DIT, True)
-        _hook_compile_conditions(True)
+        hook_compile_conditions(True)
 
         _PATCHED_MODEL = None
         _PATCHED_DIT = None
@@ -368,7 +367,7 @@ def patch_moss_negpip(cls: "NegPiP", *, unpatch=False) -> bool:
     _hook_get_learned_conditioning(model, False)
     _hook_dit_forward(dit, False)
     _hook_block_forwards(dit, False)
-    _hook_compile_conditions(False)
+    hook_compile_conditions(False)
 
     _PATCHED_MODEL = model
     _PATCHED_DIT = dit
@@ -396,7 +395,7 @@ def _hook_get_learned_conditioning(model, remove: bool):
     @wraps(orig_get_learned_conditioning)
     def negpip_learned_conditioning(prompt: "SdConditioning"):
         memory_management.load_model_gpu(model.forge_objects.clip.patcher)
-        v_scaling = _V_SCALING.get()
+        v_scaling = v_scaling_strength()
         emphasis_name = emphasis.get_current_option(shared.opts.emphasis).name
 
         crossattn = []
@@ -622,7 +621,7 @@ def _weight_masks(multipliers: list[float], v_scaling: float = 0.0) -> tuple[lis
     else:
         image_mask = sign_mask
 
-    if krea._IMAGE_ONLY:
+    if image_only():
         # A negative token halfway to the empty encoding, as -0.5 would make it, roughens
         # the strokes of the whole picture. Encode it as it is and leave the magnitude to
         # the values, with V-scaling off too. Not below -1: with several weights such as

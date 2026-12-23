@@ -16,7 +16,7 @@ import torch.nn.functional as F
 from einops import rearrange
 
 from backend.nn.anima import SelfCrossAttention
-from backend.sampling import condition, sampling_function
+from lib_negpip.conditioning import hook_compile_conditions
 from modules import shared
 
 
@@ -31,7 +31,7 @@ def patch_anima_negpip(cls: "NegPiP", *, unpatch=False):
     _hook_get_learned_conditioning(model, unpatch)
     _hook_dit_forward(dit, unpatch)
     _hook_forwards(unpatch)
-    _hook_compile_conditions(unpatch)
+    hook_compile_conditions(unpatch)
 
 
 # ================================================================================ #
@@ -243,33 +243,3 @@ def _hook_forwards(remove: bool):
     negpip_forward._negpip = True
     negpip_forward._negpip_orig = orig_forward
     SelfCrossAttention.forward = negpip_forward
-
-
-def _hook_compile_conditions(remove: bool):
-    if remove:
-        if hasattr(condition, "orig_forward"):
-            condition.compile_conditions = condition.orig_forward
-            sampling_function.compile_conditions = condition.orig_forward
-            del condition.orig_forward
-        return
-
-    condition.orig_forward = condition.compile_conditions
-
-    @wraps(condition.orig_forward)
-    def compile_conditions(cond):
-        if cond is None:
-            return None
-
-        if isinstance(cond, dict) and "crossattn" in cond and "vector" not in cond:
-            cross_attn = cond["crossattn"]
-            model_conds = {"c_crossattn": condition.ConditionCrossAttn(cross_attn)}
-            if "c_negpip_mask" in cond:
-                model_conds["c_negpip_mask"] = condition.Condition(
-                    cond["c_negpip_mask"]
-                )
-            return [dict(cross_attn=cross_attn, model_conds=model_conds)]
-
-        return condition.orig_forward(cond)
-
-    condition.compile_conditions = compile_conditions
-    sampling_function.compile_conditions = compile_conditions
