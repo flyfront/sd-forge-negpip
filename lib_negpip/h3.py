@@ -152,8 +152,13 @@ def _hook_get_learned_conditioning(model, remove: bool):
 
 
 def _drops_first_row(model) -> bool:
-    """P-H3-Image's text encoder replaces the first row by a fixed one that stands for no word"""
-    return hasattr(getattr(model.text_processing_engine_h3.text_encoder, "transformer", None), "text_connector")
+    """
+    P-H3-Image's text encoder, and Molmo2 with a projection that has a sink, replace the
+    first row by a fixed one that stands for no word
+    """
+    transformer = getattr(model.text_processing_engine_h3.text_encoder, "transformer", None)
+    sink = getattr(getattr(transformer, "projection", None), "sink", None)
+    return hasattr(transformer, "text_connector") or sink is not None
 
 
 def _parse_line(line: str, emphasis_name: str) -> tuple[str, list[float]]:
