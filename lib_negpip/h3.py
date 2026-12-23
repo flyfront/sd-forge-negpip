@@ -113,6 +113,10 @@ def _hook_get_learned_conditioning(model, remove: bool):
         v_scaling = v_scaling_strength()
         emphasis_name = emphasis.get_current_option(shared.opts.emphasis).name
         parsed = [_parse_line(line, emphasis_name) for line in prompt]
+        if _drops_first_row(model):
+            # give it a line break to drop, or the first word of "(red fruit:-1), an apple"
+            # would be lost and only " fruit" subtracted
+            parsed = [("\n" + text, [1.0, *weights]) if weights and weights[0] != 1.0 else (text, weights) for text, weights in parsed]
 
         # the extension encodes the prompt without the weights, with whatever it puts in
         # front of it (pictures, labels); a copy, to keep the attributes of SdConditioning
@@ -145,6 +149,11 @@ def _hook_get_learned_conditioning(model, remove: bool):
 
     negpip_learned_conditioning._negpip = True
     model.get_learned_conditioning = negpip_learned_conditioning
+
+
+def _drops_first_row(model) -> bool:
+    """P-H3-Image's text encoder replaces the first row by a fixed one that stands for no word"""
+    return hasattr(getattr(model.text_processing_engine_h3.text_encoder, "transformer", None), "text_connector")
 
 
 def _parse_line(line: str, emphasis_name: str) -> tuple[str, list[float]]:
@@ -248,8 +257,7 @@ def _build_mask(model, text: str, char_weights: list[float], length: int, v_scal
     if twice:
         mask[length - 2 * count : length - count] = weights
 
-    if hasattr(getattr(engine.text_encoder, "transformer", None), "text_connector"):
-        # P-H3-Image's encoder replaces the first row by a fixed one that stands for no word
+    if _drops_first_row(model):
         mask[0] = 1.0
         if twice:
             mask[length - count] = 1.0
