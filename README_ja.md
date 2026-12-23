@@ -173,6 +173,7 @@ Negative prompt: (signature), worst quality, bad quality, low quality, text, nam
 - ほかのモデルより強く効きます。効きすぎるときは `-0.5` や `-0.2` に弱めてください
 - 正の重みと、`-1` より強い負の重みは、「NegPiP V-Scaling」を有効にしたときだけ使えます
 - 「NegPiP Negative Target」の設定は使われず、常に `Image only` として動きます
+- 重みが効いている間は、Forge Neo の「Sparse Attention Integrated」による高速化は効きません。絵には影響しません
 - 確認したのは、txt2img、INT8 のチェックポイント、P-H3-Image のテキストエンコーダの組み合わせだけです。[minimax-h3-forge-neo](https://github.com/eduardoabreu81/minimax-h3-forge-neo) 拡張にも対応させていますが、動画も含めて実際の生成では未確認です
 
 ## 詳しい情報
