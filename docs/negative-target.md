@@ -53,5 +53,5 @@ About 200 images were compared at 1024×1024 with the same seeds (`krea2_turbo_f
 | Three negative weights at once | effective before and now | before: an orange tint over all 3 pictures; now: natural colors, but the cat's face is deformed in one |
 | Negative weight in the negative prompt | not used at CFG 1 | about the same |
 
-- If it is too strong: on Krea 2, `-0.5` has only a slight effect, and `-0.5` with V-Scaling on is in between. On MOSS-Image, `-0.5` with V-Scaling on is close to `-1`
-- Two MOSS-Image pictures made with the new behavior had a deformed subject: the cat above, and a girl at `-0.5`. That is too few to tell whether the change is the cause
+- If it is too strong: on Krea 2, `-0.5` has only a slight effect, and `-0.5` with V-Scaling on is in between. On MOSS-Image, `-0.5` is close to `-1`, with V-Scaling on or off
+- Two MOSS-Image pictures made with the new behavior had a deformed subject: the cat above, and a girl at `-0.5`. At `-0.5` the strokes of the whole picture could also turn rough; the way the magnitude was applied caused this, and it has been fixed ([details](details.md#moss-image-prompt-weighting)). The cause of the deformed cat is not known

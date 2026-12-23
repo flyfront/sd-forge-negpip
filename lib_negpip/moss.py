@@ -26,6 +26,7 @@ import torch.nn.functional as F
 from backend import memory_management
 from backend.args import dynamic_args
 from backend.text_processing import emphasis, parsing
+from lib_negpip import krea
 from lib_negpip.anima import _hook_compile_conditions
 from lib_negpip.krea import _V_SCALING, build_mask, collapse_mask, neutralize_whitespace
 from lib_negpip.utils import has_negative
@@ -597,8 +598,9 @@ def _tokenize_line_negpip(backend: _Backend, line: str, emphasis_name: str) -> t
 def _weight_masks(multipliers: list[float], v_scaling: float = 0.0) -> tuple[list[float], torch.Tensor]:
     """
     split the per-token prompt weights between the text encoder and the attention
-    values, exactly as krea._encode_line does; returns (encoder_scales, mask) where
-    mask is [tokens, 1] (sign only) or [tokens, 2] (image-query mask, sign mask)
+    values, as krea._encode_line does, except for the magnitude of negative weights;
+    returns (encoder_scales, mask) where mask is [tokens, 1] (sign only) or
+    [tokens, 2] (image-query mask, sign mask)
     """
     encoder_fade = min(max(v_scaling, 0.0), 1.0)
     if encoder_fade >= 1.0:
@@ -617,11 +619,18 @@ def _weight_masks(multipliers: list[float], v_scaling: float = 0.0) -> tuple[lis
         # Floor |w| so a zero weight still fades continuously from the sign-only
         # mask at Strength 0 instead of snapping to 0 for any Strength above it.
         image_mask = sign_mask * weights.abs().clamp_min(1e-4).pow(v_scaling)
-        mask = build_mask(image_mask, sign_mask, split=True)
     else:
-        mask = build_mask(sign_mask, sign_mask, split=False)
+        image_mask = sign_mask
 
-    return encoder_scales, mask
+    if krea._IMAGE_ONLY:
+        # A negative token halfway to the empty encoding, as -0.5 would make it, roughens
+        # the strokes of the whole picture. Encode it as it is and leave the magnitude to
+        # the values, with V-scaling off too; a Strength above 1 still strengthens it.
+        encoder_scales = [1.0 if m < 0 else scale for m, scale in zip(multipliers, encoder_scales)]
+        magnitude = weights.abs().pow(max(v_scaling, 1.0))
+        image_mask = torch.where(weights < 0, -magnitude, image_mask)
+
+    return encoder_scales, build_mask(image_mask, sign_mask, split=v_scaling > 0.0)
 
 
 def _encode_line(backend: _Backend, line: str, emphasis_name: str, v_scaling: float = 0.0) -> tuple[torch.Tensor, torch.Tensor]:
