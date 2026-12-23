@@ -128,6 +128,25 @@ a cute cat sitting on a sofa in a living room, red theme, (blue theme:2.0)
 
 With V-Scaling off, red stays dominant and little changes. With V-Scaling on, blue wins, but the overall look of the picture changes as well.
 
+### MiniMax-H3-Image (Experimental)
+
+Generated with `minimax_h3_image_pruned_int8_convrot` and P-H3-Image's text encoder on Forge Neo 2.34 (H3-Image LCM / Simple, 6 steps, CFG 1.0, 2048×2048, same seed).
+
+<table>
+    <tr>
+        <th>Base</th>
+        <th><code>(red fruit:-1)</code><br>at the end of the <b>Positive</b> Prompt</th>
+    </tr>
+    <tr>
+        <td><img src="./img/h3-base.webp" width=256></td>
+        <td><img src="./img/h3-negpip.webp" width=256></td>
+    </tr>
+</table>
+
+```
+An apple on the table, daytime.
+```
+
 ### SD1 / SDXL / Anima
 
 These examples are inherited from the upstream extension.
@@ -174,9 +193,10 @@ Negative weights work on MiniMax-H3-Image when it runs through the [pruna-P-H3-I
 - Positive weights, and negative weights stronger than `-1`, only work with **NegPiP V-Scaling** enabled
 - The **NegPiP Negative Target** setting is not used; it always works as `Image only`
 - While weights are in effect, Forge Neo's **Sparse Attention Integrated** has no effect, and generation runs at the normal speed
-- Only txt2img with the INT8 checkpoint and P-H3-Image's text encoder has been tested. The [minimax-h3-forge-neo](https://github.com/eduardoabreu81/minimax-h3-forge-neo) extension is supported in the code, but has not been tested with real generations, video included
+- When editing with a reference picture, they may not remove what the reference picture shows
+- Only the INT8 checkpoint with P-H3-Image's text encoder has been tested. The [minimax-h3-forge-neo](https://github.com/eduardoabreu81/minimax-h3-forge-neo) extension is supported in the code, but has not been tested with real generations, video included
 
 ## More Information
 
 - [What Negative Weights Act On](docs/negative-target.md): how the change of 2026-12 works, with the comparison
-- [Technical Details](docs/details.md): how weights are applied on MOSS-Image and Krea 2, and the differences from the original sd-webui-negpip
+- [Technical Details](docs/details.md): how weights are applied on MOSS-Image, Krea 2 and MiniMax-H3-Image, and the differences from the original sd-webui-negpip

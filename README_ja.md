@@ -128,6 +128,25 @@ a cute cat sitting on a sofa in a living room, red theme, (blue theme:2.0)
 
 V-Scaling オフでは、赤が強いままほとんど変わりません。V-Scaling オンでは青が勝ちますが、絵全体の雰囲気も変わります。
 
+### MiniMax-H3-Image(試験対応)
+
+`minimax_h3_image_pruned_int8_convrot` と P-H3-Image のテキストエンコーダ、Forge Neo 2.34 で生成(H3-Image LCM / Simple、6 steps、CFG 1.0、2048×2048、同一シード)。
+
+<table>
+    <tr>
+        <th>ベース</th>
+        <th><code>(red fruit:-1)</code><br>をポジティブプロンプトの末尾に</th>
+    </tr>
+    <tr>
+        <td><img src="./img/h3-base.webp" width=256></td>
+        <td><img src="./img/h3-negpip.webp" width=256></td>
+    </tr>
+</table>
+
+```
+An apple on the table, daytime.
+```
+
 ### SD1 / SDXL / Anima
 
 元の拡張から引き継いだ作例です。
@@ -174,9 +193,10 @@ Negative prompt: (signature), worst quality, bad quality, low quality, text, nam
 - 正の重みと、`-1` より強い負の重みは、「NegPiP V-Scaling」を有効にしたときだけ使えます
 - 「NegPiP Negative Target」の設定は使われず、常に `Image only` として動きます
 - 重みが効いている間は、Forge Neo の「Sparse Attention Integrated」による高速化は効かず、通常の速度になります
-- 確認したのは、txt2img、INT8 のチェックポイント、P-H3-Image のテキストエンコーダの組み合わせだけです。[minimax-h3-forge-neo](https://github.com/eduardoabreu81/minimax-h3-forge-neo) 拡張にも対応させていますが、動画も含めて実際の生成では未確認です
+- 参照画像を使う編集では、参照画像に写っているものは消せないことがあります
+- 確認したのは、INT8 のチェックポイントと P-H3-Image のテキストエンコーダの組み合わせだけです。[minimax-h3-forge-neo](https://github.com/eduardoabreu81/minimax-h3-forge-neo) 拡張にも対応させていますが、動画も含めて実際の生成では未確認です
 
 ## 詳しい情報
 
 - [負の重みが効く対象](docs/negative-target_ja.md): 2026-12 の変更の仕組みと比較結果
-- [技術的な詳細](docs/details_ja.md): MOSS-Image と Krea 2 での重みの適用方法、大元の sd-webui-negpip との違い
+- [技術的な詳細](docs/details_ja.md): MOSS-Image、Krea 2、MiniMax-H3-Image での重みの適用方法、大元の sd-webui-negpip との違い
