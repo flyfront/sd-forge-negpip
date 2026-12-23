@@ -21,10 +21,6 @@ def set_image_only(enabled: bool):
     _IMAGE_ONLY = bool(enabled)
 
 
-def image_only() -> bool:
-    return _IMAGE_ONLY
-
-
 def v_scaling_strength() -> float:
     """0 while V-Scaling is off"""
     return _V_SCALING.get()
@@ -84,6 +80,47 @@ def neutralize_whitespace(hf_tokenizer, tokens: list[int], multipliers: list[flo
         return not text.strip() or "\n" in text or "\r" in text
 
     return [1.0 if m < 0 and is_whitespace(t) else m for t, m in zip(tokens, multipliers)]
+
+
+def split_weights(
+    multipliers: list[float],
+    v_scaling: float = 0.0,
+    *,
+    weak_negatives_in_values: bool = False,
+) -> tuple[list[float], torch.Tensor]:
+    """
+    split the per-token prompt weights between the text encoder and the attention values;
+    returns (encoder_scales, mask) where mask is what build_mask() makes of them.
+
+    weak_negatives_in_values: with only the image reading the flipped values, apply the
+    magnitude of the weights between -1 and 0 to the values, with V-scaling off too
+    """
+    encoder_fade = min(max(v_scaling, 0.0), 1.0)
+    if encoder_fade >= 1.0:
+        encoder_scales = [1.0] * len(multipliers)
+    else:
+        # Fade the ComfyUI-compatible encoder lerp out continuously as V-scaling
+        # takes over, while retaining the exact endpoints at Strength 0 and 1.
+        encoder_scales = [abs(m) + (1.0 - abs(m)) * encoder_fade for m in multipliers]
+
+    weights = torch.tensor(multipliers, dtype=torch.float32)
+    ones = torch.ones_like(weights)
+    sign_mask = torch.where(weights < 0, -ones, ones)
+    if v_scaling > 0.0:
+        # Strength is an exponent: 0 gives the sign-only mask, 1 gives the raw
+        # weight, and values above 1 strengthen magnitude without crossing zero.
+        # Floor |w| so a zero weight still fades continuously from the sign-only
+        # mask at Strength 0 instead of snapping to 0 for any Strength above it.
+        image_mask = sign_mask * weights.abs().clamp_min(1e-4).pow(v_scaling)
+    else:
+        image_mask = sign_mask
+
+    if weak_negatives_in_values and _IMAGE_ONLY:
+        encoder_scales = [1.0 if -1 < m < 0 else scale for m, scale in zip(multipliers, encoder_scales)]
+        magnitude = weights.abs().pow(max(v_scaling, 1.0))
+        image_mask = torch.where((weights < 0) & (weights > -1), -magnitude, image_mask)
+
+    return encoder_scales, build_mask(image_mask, sign_mask, split=v_scaling > 0.0)
 
 
 def build_mask(image_mask: torch.Tensor, sign_mask: torch.Tensor, split: bool) -> torch.Tensor:

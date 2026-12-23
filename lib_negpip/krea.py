@@ -21,7 +21,7 @@ from backend.attention import attention_function
 from backend.quant_ops import ck
 from backend.text_processing import emphasis, parsing
 from lib_negpip.conditioning import hook_compile_conditions
-from lib_negpip.weighting import build_mask, collapse_mask, neutralize_whitespace, v_scaling_strength
+from lib_negpip.weighting import collapse_mask, neutralize_whitespace, split_weights, v_scaling_strength
 from modules import shared
 
 _PATCHED_MODEL = None
@@ -224,14 +224,7 @@ def _encode_line(
     tokens, multipliers = _tokenize_line_negpip(engine, line, emphasis_name)
     multipliers = neutralize_whitespace(_hf_tokenizer(engine), tokens, multipliers)
 
-    neutral = [1.0] * len(multipliers)
-    encoder_fade = min(max(v_scaling, 0.0), 1.0)
-    if encoder_fade >= 1.0:
-        encoder_scales = [1.0] * len(multipliers)
-    else:
-        # Fade the ComfyUI-compatible encoder lerp out continuously as V-scaling
-        # takes over, while retaining the exact endpoints at Strength 0 and 1.
-        encoder_scales = [abs(m) + (1.0 - abs(m)) * encoder_fade for m in multipliers]
+    encoder_scales, mask = split_weights(multipliers, v_scaling)
     magnitude_idx = [i for i, scale in enumerate(encoder_scales) if scale != 1.0]
 
     if magnitude_idx:
@@ -251,19 +244,6 @@ def _encode_line(
         cond[:, :, idx, :] = torch.lerp(ref[:, :, idx, :], cond[:, :, idx, :], scale)
     else:
         cond = _encode_tokens(engine, [tokens])
-
-    weights = torch.tensor(multipliers, dtype=torch.float32)
-    ones = torch.ones_like(weights)
-    sign_mask = torch.where(weights < 0, -ones, ones)
-    if v_scaling > 0.0:
-        # Strength is an exponent: 0 gives the sign-only mask, 1 gives the raw
-        # weight, and values above 1 strengthen magnitude without crossing zero.
-        # Floor |w| so a zero weight still fades continuously from the sign-only
-        # mask at Strength 0 instead of snapping to 0 for any Strength above it.
-        image_mask = sign_mask * weights.abs().clamp_min(1e-4).pow(v_scaling)
-        mask = build_mask(image_mask, sign_mask, split=True)
-    else:
-        mask = build_mask(sign_mask, sign_mask, split=False)
 
     cond = _strip_template(cond, tokens)
     mask = _strip_template(mask.reshape(1, 1, mask.shape[0], mask.shape[1]), tokens)
