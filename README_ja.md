@@ -165,6 +165,16 @@ Negative prompt: (signature), worst quality, bad quality, low quality, text, nam
 - `BREAK` は負の重みを付けた語として扱われるので、使わないでください
 - Krea 2 Reference で参照画像を使うときは、ポジティブプロンプトの重みは効きません
 
+## MiniMax-H3-Image のプロンプト重み付け(試験対応)
+
+[pruna-P-H3-Image-forge-neo](https://github.com/aoleg/pruna-P-H3-Image-forge-neo) 拡張で動かす MiniMax-H3-Image で、負の重みを使えます。
+
+- 負の語はプロンプトの末尾に書いてください(例: `An apple on the table, daytime. (red fruit:-1)`)。先頭に書くと、消したいもの以外まで消えることがあります
+- ほかのモデルより強く効きます。効きすぎるときは `-0.5` や `-0.2` に弱めてください
+- 正の重みと、`-1` より強い負の重みは、「NegPiP V-Scaling」を有効にしたときだけ使えます
+- 「NegPiP Negative Target」の設定は使われず、常に `Image only` として動きます
+- 確認したのは、txt2img、INT8 のチェックポイント、P-H3-Image のテキストエンコーダの組み合わせだけです。[minimax-h3-forge-neo](https://github.com/eduardoabreu81/minimax-h3-forge-neo) 拡張にも対応させていますが、動画も含めて実際の生成では未確認です
+
 ## 詳しい情報
 
 - [負の重みが効く対象](docs/negative-target_ja.md): 2026-12 の変更の仕組みと比較結果

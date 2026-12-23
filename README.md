@@ -165,6 +165,16 @@ Negative prompt: (signature), worst quality, bad quality, low quality, text, nam
 - Do not use `BREAK`: it is treated like a word with a negative weight
 - With a reference image (Krea 2 Reference), weights in the positive prompt have no effect
 
+## MiniMax-H3-Image Prompt Weighting (Experimental)
+
+Negative weights work on MiniMax-H3-Image when it runs through the [pruna-P-H3-Image-forge-neo](https://github.com/aoleg/pruna-P-H3-Image-forge-neo) extension.
+
+- Put the negative words at the end of the prompt, as in `An apple on the table, daytime. (red fruit:-1)`. At the start, they can remove more than you want
+- They act more strongly than on the other models. If the effect is too strong, lower the weight to `-0.5` or `-0.2`
+- Positive weights, and negative weights stronger than `-1`, only work with **NegPiP V-Scaling** enabled
+- The **NegPiP Negative Target** setting is not used; it always works as `Image only`
+- Only txt2img with the INT8 checkpoint and P-H3-Image's text encoder has been tested. The [minimax-h3-forge-neo](https://github.com/eduardoabreu81/minimax-h3-forge-neo) extension is supported in the code, but has not been tested with real generations, video included
+
 ## More Information
 
 - [What Negative Weights Act On](docs/negative-target.md): how the change of 2026-12 works, with the comparison
