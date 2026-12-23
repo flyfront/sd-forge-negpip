@@ -27,7 +27,7 @@ from backend import memory_management
 from backend.args import dynamic_args
 from backend.text_processing import emphasis, parsing
 from lib_negpip.conditioning import hook_compile_conditions
-from lib_negpip.utils import has_negative
+from lib_negpip.utils import all_prompts, has_negative
 from lib_negpip.weighting import collapse_mask, neutralize_whitespace, split_weights, v_scaling_strength
 from modules import shared
 
@@ -308,13 +308,7 @@ def any_weighted(model, p) -> bool:
     of its boxes are data, not emphasis
     """
     backend = _resolve(model)
-    lines = [
-        *p.prompts,
-        *p.negative_prompts,
-        *(getattr(p, "hr_prompts", None) or []),
-        *(getattr(p, "hr_negative_prompts", None) or []),
-    ]
-    for line in lines:
+    for line in all_prompts(p):
         found = _layout(backend, line.strip()) if backend is not None else None
         if found is not None:
             layout, remainder = found
