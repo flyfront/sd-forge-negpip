@@ -1,5 +1,6 @@
 # https://github.com/david419kr/sd-webui-negpip/blob/main/scripts/negpip.py
 
+import weakref
 from functools import wraps
 from typing import TYPE_CHECKING, Optional
 
@@ -20,8 +21,10 @@ from lib_negpip.conditioning import hook_compile_conditions
 from modules import shared
 
 
-_PATCHED_MODEL = None
-_PATCHED_DIT = None
+# weak references: after a generation that failed (out of memory), a strong one would keep
+# the weights of this model in VRAM while Forge loads the next
+_PATCHED_MODEL: Optional[weakref.ref] = None
+_PATCHED_DIT: Optional[weakref.ref] = None
 
 
 def patch_anima_negpip(cls: "NegPiP", *, unpatch=False):
@@ -33,10 +36,10 @@ def patch_anima_negpip(cls: "NegPiP", *, unpatch=False):
     if unpatch:
         # shared.sd_model may be another model by now: a generation that failed
         # never reaches postprocess, so the hooks stay until the next one
-        if _PATCHED_MODEL is not None:
-            _hook_get_learned_conditioning(_PATCHED_MODEL, True)
-        if _PATCHED_DIT is not None:
-            _hook_dit_forward(_PATCHED_DIT, True)
+        if _PATCHED_MODEL is not None and (model := _PATCHED_MODEL()) is not None:
+            _hook_get_learned_conditioning(model, True)
+        if _PATCHED_DIT is not None and (dit := _PATCHED_DIT()) is not None:
+            _hook_dit_forward(dit, True)
         _hook_forwards(True)
         hook_compile_conditions(True)
 
@@ -52,8 +55,8 @@ def patch_anima_negpip(cls: "NegPiP", *, unpatch=False):
     _hook_forwards(False)
     hook_compile_conditions(False)
 
-    _PATCHED_MODEL = model
-    _PATCHED_DIT = dit
+    _PATCHED_MODEL = weakref.ref(model)
+    _PATCHED_DIT = weakref.ref(dit)
     cls._patched[1] = True
 
 

@@ -12,6 +12,7 @@
 
 import json
 import sys
+import weakref
 from functools import wraps
 from typing import TYPE_CHECKING, Optional
 
@@ -31,8 +32,11 @@ from lib_negpip.utils import all_prompts, has_negative
 from lib_negpip.weighting import collapse_mask, neutralize_whitespace, split_weights, v_scaling_strength
 from modules import shared
 
-_PATCHED_MODEL = None
-_PATCHED_DIT = None
+# weak references: after a generation that failed (out of memory), a strong one would keep
+# the weights of this model in VRAM while Forge loads the next
+_PATCHED_MODEL: Optional[weakref.ref] = None
+_PATCHED_DIT: Optional[weakref.ref] = None
+# set only while the hooks are being installed; they keep it in their closures
 _BACKEND: Optional["_Backend"] = None
 
 _IM_START = "<|im_start|>"
@@ -332,16 +336,15 @@ def patch_moss_negpip(cls: "NegPiP", *, unpatch=False) -> bool:
         return True
 
     if unpatch:
-        if _PATCHED_MODEL is not None:
-            _hook_get_learned_conditioning(_PATCHED_MODEL, True)
-        if _PATCHED_DIT is not None:
-            _hook_dit_forward(_PATCHED_DIT, True)
-            _hook_block_forwards(_PATCHED_DIT, True)
+        if _PATCHED_MODEL is not None and (model := _PATCHED_MODEL()) is not None:
+            _hook_get_learned_conditioning(model, True)
+        if _PATCHED_DIT is not None and (dit := _PATCHED_DIT()) is not None:
+            _hook_dit_forward(dit, True)
+            _hook_block_forwards(dit, True)
         hook_compile_conditions(True)
 
         _PATCHED_MODEL = None
         _PATCHED_DIT = None
-        _BACKEND = None
         cls._patched[3] = False
         return True
 
@@ -358,13 +361,17 @@ def patch_moss_negpip(cls: "NegPiP", *, unpatch=False) -> bool:
         return False
 
     _BACKEND = backend
-    _hook_get_learned_conditioning(model, False)
-    _hook_dit_forward(dit, False)
-    _hook_block_forwards(dit, False)
+    try:
+        _hook_get_learned_conditioning(model, False)
+        _hook_dit_forward(dit, False)
+        _hook_block_forwards(dit, False)
+    finally:
+        # it refers to the model; from here on only the hooks themselves need it
+        _BACKEND = None
     hook_compile_conditions(False)
 
-    _PATCHED_MODEL = model
-    _PATCHED_DIT = dit
+    _PATCHED_MODEL = weakref.ref(model)
+    _PATCHED_DIT = weakref.ref(dit)
     cls._patched[3] = True
     return True
 
