@@ -598,7 +598,7 @@ def _tokenize_line_negpip(backend: _Backend, line: str, emphasis_name: str) -> t
 def _weight_masks(multipliers: list[float], v_scaling: float = 0.0) -> tuple[list[float], torch.Tensor]:
     """
     split the per-token prompt weights between the text encoder and the attention
-    values, as krea._encode_line does, except for the magnitude of negative weights;
+    values, as krea._encode_line does, except for the weights between -1 and 0;
     returns (encoder_scales, mask) where mask is [tokens, 1] (sign only) or
     [tokens, 2] (image-query mask, sign mask)
     """
@@ -625,10 +625,11 @@ def _weight_masks(multipliers: list[float], v_scaling: float = 0.0) -> tuple[lis
     if krea._IMAGE_ONLY:
         # A negative token halfway to the empty encoding, as -0.5 would make it, roughens
         # the strokes of the whole picture. Encode it as it is and leave the magnitude to
-        # the values, with V-scaling off too; a Strength above 1 still strengthens it.
-        encoder_scales = [1.0 if m < 0 else scale for m, scale in zip(multipliers, encoder_scales)]
+        # the values, with V-scaling off too. Not below -1: with several weights such as
+        # -2, values scaled that far break the picture, so that is left to V-scaling.
+        encoder_scales = [1.0 if -1 < m < 0 else scale for m, scale in zip(multipliers, encoder_scales)]
         magnitude = weights.abs().pow(max(v_scaling, 1.0))
-        image_mask = torch.where(weights < 0, -magnitude, image_mask)
+        image_mask = torch.where((weights < 0) & (weights > -1), -magnitude, image_mask)
 
     return encoder_scales, build_mask(image_mask, sign_mask, split=v_scaling > 0.0)
 
