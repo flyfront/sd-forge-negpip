@@ -1,7 +1,5 @@
 # https://github.com/blue-pen5805/ComfyUI-krea2-negpip
 
-from contextlib import contextmanager
-from contextvars import ContextVar
 from functools import wraps
 from typing import TYPE_CHECKING, Optional
 
@@ -22,95 +20,12 @@ from backend.args import dynamic_args
 from backend.attention import attention_function
 from backend.quant_ops import ck
 from backend.text_processing import emphasis, parsing
-from lib_negpip.anima import _hook_compile_conditions
+from lib_negpip.conditioning import hook_compile_conditions
+from lib_negpip.weighting import collapse_mask, neutralize_whitespace, split_weights, v_scaling_strength
 from modules import shared
-
-_V_SCALING: ContextVar[float] = ContextVar("negpip_v_scaling", default=0.0)
-
 
 _PATCHED_MODEL = None
 _PATCHED_DIT = None
-
-# Which queries read the sign-flipped values of a negative token. True: only the image
-# queries, so that the text stream keeps the meaning of the prompt through all blocks.
-# False: the text queries as well, the behavior before 2026-12.
-_IMAGE_ONLY = True
-
-
-def set_image_only(image_only: bool):
-    global _IMAGE_ONLY
-    _IMAGE_ONLY = bool(image_only)
-
-
-def build_mask(image_mask: torch.Tensor, sign_mask: torch.Tensor, split: bool) -> torch.Tensor:
-    """[tokens, 1] shared by all queries, or [tokens, 2] for (image queries, text queries)"""
-    # always two channels here, even without a negative token: the masks of all prompts
-    # in a batch are stacked. collapse_mask() drops the second one when it is not needed
-    if _IMAGE_ONLY:
-        return torch.stack((image_mask, torch.ones_like(sign_mask)), dim=-1)
-    if split:
-        return torch.stack((image_mask, sign_mask), dim=-1)
-    return sign_mask.unsqueeze(-1)
-
-
-def neutralize_whitespace(hf_tokenizer, tokens: list[int], multipliers: list[float]) -> list[float]:
-    """
-    Never subtract a line break or other bare whitespace. It carries no concept of its
-    own, and with only the image reading the flipped values the whole picture falls apart
-    (seen on MOSS-Image, for a line break before as well as inside of the weighted text).
-    """
-    if not _IMAGE_ONLY:
-        return multipliers
-
-    def is_whitespace(token: int) -> bool:
-        text = hf_tokenizer.decode([token])
-        # a token such as ",\n" counts as well
-        return not text.strip() or "\n" in text or "\r" in text
-
-    return [1.0 if m < 0 and is_whitespace(t) else m for t, m in zip(tokens, multipliers)]
-
-
-def collapse_mask(mask: torch.Tensor) -> torch.Tensor:
-    """avoid the split attention when the image and text queries read the same values"""
-    if _IMAGE_ONLY and mask.size(-1) > 1 and torch.equal(mask[..., :1], mask[..., 1:]):
-        return mask[..., :1]
-    return mask
-
-
-@contextmanager
-def v_scaling_scope(strength: float):
-    token = _V_SCALING.set(strength)
-    try:
-        yield
-    finally:
-        _V_SCALING.reset(token)
-
-
-def scope_v_scaling_method(obj, name: str, strength: float):
-    current = getattr(obj, name, None)
-    if current is None:
-        return
-
-    # functools.wraps copies __dict__, so a foreign wrapper built around our
-    # scoped function inherits these attributes; only unwrap through them when
-    # the self-reference proves the function really is our own wrapper.
-    if getattr(current, "_negpip_scoped", None) is current:
-        original = current._negpip_original
-    else:
-        original = current
-
-    @wraps(original)
-    def scoped(*args, **kwargs):
-        try:
-            with v_scaling_scope(strength):
-                return original(*args, **kwargs)
-        finally:
-            if getattr(obj, name, None) is scoped:
-                setattr(obj, name, original)
-
-    scoped._negpip_original = original
-    scoped._negpip_scoped = scoped
-    setattr(obj, name, scoped)
 
 
 def patch_krea2_negpip(cls: "NegPiP", *, unpatch=False):
@@ -125,7 +40,7 @@ def patch_krea2_negpip(cls: "NegPiP", *, unpatch=False):
         if _PATCHED_DIT is not None:
             _hook_dit_forward(_PATCHED_DIT, True)
             _hook_attn_forwards(_PATCHED_DIT, True)
-        _hook_compile_conditions(True)
+        hook_compile_conditions(True)
 
         _PATCHED_MODEL = None
         _PATCHED_DIT = None
@@ -137,7 +52,7 @@ def patch_krea2_negpip(cls: "NegPiP", *, unpatch=False):
     _hook_get_learned_conditioning(model, False)
     _hook_dit_forward(dit, False)
     _hook_attn_forwards(dit, False)
-    _hook_compile_conditions(False)
+    hook_compile_conditions(False)
 
     _PATCHED_MODEL = model
     _PATCHED_DIT = dit
@@ -164,7 +79,7 @@ def _hook_get_learned_conditioning(model: "Krea2Engine", remove: bool):
     @wraps(orig_get_learned_conditioning)
     def negpip_learned_conditioning(prompt: "SdConditioning"):
         memory_management.load_model_gpu(model.forge_objects.clip.patcher)
-        v_scaling = _V_SCALING.get()
+        v_scaling = v_scaling_strength()
 
         if not prompt.is_negative_prompt:
             references = [*getattr(model, "ref_latents", ())]
@@ -309,14 +224,7 @@ def _encode_line(
     tokens, multipliers = _tokenize_line_negpip(engine, line, emphasis_name)
     multipliers = neutralize_whitespace(_hf_tokenizer(engine), tokens, multipliers)
 
-    neutral = [1.0] * len(multipliers)
-    encoder_fade = min(max(v_scaling, 0.0), 1.0)
-    if encoder_fade >= 1.0:
-        encoder_scales = [1.0] * len(multipliers)
-    else:
-        # Fade the ComfyUI-compatible encoder lerp out continuously as V-scaling
-        # takes over, while retaining the exact endpoints at Strength 0 and 1.
-        encoder_scales = [abs(m) + (1.0 - abs(m)) * encoder_fade for m in multipliers]
+    encoder_scales, mask = split_weights(multipliers, v_scaling)
     magnitude_idx = [i for i, scale in enumerate(encoder_scales) if scale != 1.0]
 
     if magnitude_idx:
@@ -336,19 +244,6 @@ def _encode_line(
         cond[:, :, idx, :] = torch.lerp(ref[:, :, idx, :], cond[:, :, idx, :], scale)
     else:
         cond = _encode_tokens(engine, [tokens])
-
-    weights = torch.tensor(multipliers, dtype=torch.float32)
-    ones = torch.ones_like(weights)
-    sign_mask = torch.where(weights < 0, -ones, ones)
-    if v_scaling > 0.0:
-        # Strength is an exponent: 0 gives the sign-only mask, 1 gives the raw
-        # weight, and values above 1 strengthen magnitude without crossing zero.
-        # Floor |w| so a zero weight still fades continuously from the sign-only
-        # mask at Strength 0 instead of snapping to 0 for any Strength above it.
-        image_mask = sign_mask * weights.abs().clamp_min(1e-4).pow(v_scaling)
-        mask = build_mask(image_mask, sign_mask, split=True)
-    else:
-        mask = build_mask(sign_mask, sign_mask, split=False)
 
     cond = _strip_template(cond, tokens)
     mask = _strip_template(mask.reshape(1, 1, mask.shape[0], mask.shape[1]), tokens)

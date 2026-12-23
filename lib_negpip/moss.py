@@ -26,10 +26,9 @@ import torch.nn.functional as F
 from backend import memory_management
 from backend.args import dynamic_args
 from backend.text_processing import emphasis, parsing
-from lib_negpip import krea
-from lib_negpip.anima import _hook_compile_conditions
-from lib_negpip.krea import _V_SCALING, build_mask, collapse_mask, neutralize_whitespace
+from lib_negpip.conditioning import hook_compile_conditions
 from lib_negpip.utils import has_negative
+from lib_negpip.weighting import collapse_mask, neutralize_whitespace, split_weights, v_scaling_strength
 from modules import shared
 
 _PATCHED_MODEL = None
@@ -344,7 +343,7 @@ def patch_moss_negpip(cls: "NegPiP", *, unpatch=False) -> bool:
         if _PATCHED_DIT is not None:
             _hook_dit_forward(_PATCHED_DIT, True)
             _hook_block_forwards(_PATCHED_DIT, True)
-        _hook_compile_conditions(True)
+        hook_compile_conditions(True)
 
         _PATCHED_MODEL = None
         _PATCHED_DIT = None
@@ -368,7 +367,7 @@ def patch_moss_negpip(cls: "NegPiP", *, unpatch=False) -> bool:
     _hook_get_learned_conditioning(model, False)
     _hook_dit_forward(dit, False)
     _hook_block_forwards(dit, False)
-    _hook_compile_conditions(False)
+    hook_compile_conditions(False)
 
     _PATCHED_MODEL = model
     _PATCHED_DIT = dit
@@ -396,7 +395,7 @@ def _hook_get_learned_conditioning(model, remove: bool):
     @wraps(orig_get_learned_conditioning)
     def negpip_learned_conditioning(prompt: "SdConditioning"):
         memory_management.load_model_gpu(model.forge_objects.clip.patcher)
-        v_scaling = _V_SCALING.get()
+        v_scaling = v_scaling_strength()
         emphasis_name = emphasis.get_current_option(shared.opts.emphasis).name
 
         crossattn = []
@@ -449,10 +448,6 @@ def _layout(backend: _Backend, text: str) -> Optional[tuple[str, str]]:
     if not isinstance(layout, dict):
         return None
     return text[:end], text[end:]
-
-
-def _is_layout(backend: _Backend, text: str) -> bool:
-    return _layout(backend, text) is not None
 
 
 _CAPTION_KEY = "caption"
@@ -595,49 +590,14 @@ def _tokenize_line_negpip(backend: _Backend, line: str, emphasis_name: str) -> t
     return tokens, multipliers
 
 
-def _weight_masks(multipliers: list[float], v_scaling: float = 0.0) -> tuple[list[float], torch.Tensor]:
-    """
-    split the per-token prompt weights between the text encoder and the attention
-    values, as krea._encode_line does, except for the weights between -1 and 0;
-    returns (encoder_scales, mask) where mask is [tokens, 1] (sign only) or
-    [tokens, 2] (image-query mask, sign mask)
-    """
-    encoder_fade = min(max(v_scaling, 0.0), 1.0)
-    if encoder_fade >= 1.0:
-        encoder_scales = [1.0] * len(multipliers)
-    else:
-        # Fade the ComfyUI-compatible encoder lerp out continuously as V-scaling
-        # takes over, while retaining the exact endpoints at Strength 0 and 1.
-        encoder_scales = [abs(m) + (1.0 - abs(m)) * encoder_fade for m in multipliers]
-
-    weights = torch.tensor(multipliers, dtype=torch.float32)
-    ones = torch.ones_like(weights)
-    sign_mask = torch.where(weights < 0, -ones, ones)
-    if v_scaling > 0.0:
-        # Strength is an exponent: 0 gives the sign-only mask, 1 gives the raw
-        # weight, and values above 1 strengthen magnitude without crossing zero.
-        # Floor |w| so a zero weight still fades continuously from the sign-only
-        # mask at Strength 0 instead of snapping to 0 for any Strength above it.
-        image_mask = sign_mask * weights.abs().clamp_min(1e-4).pow(v_scaling)
-    else:
-        image_mask = sign_mask
-
-    if krea._IMAGE_ONLY:
-        # A negative token halfway to the empty encoding, as -0.5 would make it, roughens
-        # the strokes of the whole picture. Encode it as it is and leave the magnitude to
-        # the values, with V-scaling off too. Not below -1: with several weights such as
-        # -2, values scaled that far break the picture, so that is left to V-scaling.
-        encoder_scales = [1.0 if -1 < m < 0 else scale for m, scale in zip(multipliers, encoder_scales)]
-        magnitude = weights.abs().pow(max(v_scaling, 1.0))
-        image_mask = torch.where((weights < 0) & (weights > -1), -magnitude, image_mask)
-
-    return encoder_scales, build_mask(image_mask, sign_mask, split=v_scaling > 0.0)
-
-
 def _encode_line(backend: _Backend, line: str, emphasis_name: str, v_scaling: float = 0.0) -> tuple[torch.Tensor, torch.Tensor]:
     tokens, multipliers = _tokenize_line_negpip(backend, line, emphasis_name)
     multipliers = neutralize_whitespace(backend.hf_tokenizer, tokens, multipliers)
-    encoder_scales, mask = _weight_masks(multipliers, v_scaling)
+    # A negative token halfway to the empty encoding, as -0.5 would make it, roughens the
+    # strokes of the whole picture: encode it as it is and leave the magnitude to the values.
+    # Not below -1: with several weights such as -2, values scaled that far break the
+    # picture, so that is left to V-scaling.
+    encoder_scales, mask = split_weights(multipliers, v_scaling, weak_negatives_in_values=True)
 
     # comparing the tokens as well: for a prompt such as "a cat ( :-1)" no effective weight
     # is left, but the raw line would still bring the brackets and the number along
