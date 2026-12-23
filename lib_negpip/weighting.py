@@ -1,5 +1,5 @@
 # How prompt weights reach the attention values of the joint-attention models, where the
-# text and image tokens share one sequence (Krea 2, MOSS-Image): the options of the
+# text and image tokens share one sequence (Krea 2, MOSS-Image, MiniMax H3): the options of the
 # current generation, and the per-token masks both hooks work with.
 
 from contextlib import contextmanager

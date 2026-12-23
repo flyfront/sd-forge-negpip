@@ -1,5 +1,5 @@
 # The hook that carries the per-token mask from the conditioning dict of the text encoder
-# hooks to the DiT (Anima, Krea 2, MOSS-Image).
+# hooks to the DiT (Anima, Krea 2, MOSS-Image, MiniMax H3).
 
 from functools import wraps
 

@@ -2,7 +2,7 @@
 
 [日本語版](details_ja.md) | [Back to the README](../README.md)
 
-How this extension applies prompt weights on MOSS-Image and Krea 2, and how it differs from the original sd-webui-negpip. You do not need this page to use the extension.
+How this extension applies prompt weights on MOSS-Image, Krea 2 and MiniMax-H3-Image, and how it differs from the original sd-webui-negpip. You do not need this page to use the extension.
 
 ## MOSS-Image Prompt Weighting
 
@@ -33,6 +33,19 @@ The extension additionally offers an optional stronger mode: enable the **NegPiP
 
 > [!NOTE]
 > The Krea 2 support is based on [ComfyUI-krea2-negpip](https://github.com/blue-pen5805/ComfyUI-krea2-negpip). Following that implementation, weighted prompts are tokenized with the chat template applied once around the entire prompt, rather than once per weighted segment like the built-in emphasis does, and weight magnitudes are applied on the text encoder output by interpolating each weighted token between a neutral (empty) encoding and its actual encoding. Since Krea 2 uses normalization heavily, positive weights mostly affect the remaining directional difference and can look subtle, while negative weights additionally flip the token direction in attention values and tend to be much more noticeable. As V-Scaling rises from `0` to `1`, the encoder-side interpolation fades out continuously (large extrapolated weights can drift the token embedding away from its meaning), while the attention values (V) take over the magnitude using `sign(weight) × abs(weight) ** Strength`. V is the only tensor in the attention that Krea 2's normalization does not touch, so the token keeps its meaning while its contribution scales, and weights gain gradation on both sides, e.g. `(word:-2.0)` suppresses more strongly than `(word:-1.0)`. The scaled values are only read by the image tokens; the text tokens keep reading the original values (or the sign-flipped ones with `Image + Text`), so the text stream stays intact even at large weights (mirroring how NegPiP works in cross-attention models). Weighted prompts render differently from extension-off.
+
+## MiniMax-H3-Image Prompt Weighting (Experimental)
+
+This works with the extensions that run MiniMax H3 in Forge Neo, [pruna-P-H3-Image-forge-neo](https://github.com/aoleg/pruna-P-H3-Image-forge-neo) and [minimax-h3-forge-neo](https://github.com/eduardoabreu81/minimax-h3-forge-neo). Neither of them parses weights, so `(word:-1)` reaches the text encoder as text, brackets and number included. H3 also runs at CFG 1, where the negative prompt has no effect; negative weights give you a way to say what you do not want.
+
+- The extension gets the prompt without the weight syntax, so the text encoder reads it as a plain prompt. Whatever the extension puts in front of it (pictures, labels) is left to the extension
+- The DiT runs its attention over one sequence of text, reference pictures, audio and video. Only the video and audio being generated read the flipped attention values (V); the text and the reference pictures read the original ones
+- Nothing is applied in the encoder. With V-Scaling off, weights between `-1` and `0` scale V by their value, weights stronger than `-1` act like `-1`, and positive weights have no effect. With V-Scaling on, both signs become `sign(weight) × abs(weight) ** Strength`
+- Without a negative weight and with V-Scaling off, NegPiP stays inactive and brackets reach the text encoder as text, as they do without this extension
+- P-H3-Image's text encoder replaces the first token of the prompt with a fixed value. When the first word is weighted, a line break is put in front of it so that the word is not lost
+- When editing, the reference picture reaches the DiT separately from the prompt. Negative weights only act on the words of the prompt, so what the reference picture shows may stay. The effect was also weaker with the extension's Blank reference on for the whole generation
+
+If the weights cannot be applied, for example with an unsupported text encoder, the console prints `NegPiP Disabled (MiniMax H3: ...)` or a line starting with `NegPiP:` that gives the reason, and the generation continues without them.
 
 ## Differences from the original sd-webui-negpip
 
