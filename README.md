@@ -173,7 +173,7 @@ Negative weights work on MiniMax-H3-Image when it runs through the [pruna-P-H3-I
 - They act more strongly than on the other models. If the effect is too strong, lower the weight to `-0.5` or `-0.2`
 - Positive weights, and negative weights stronger than `-1`, only work with **NegPiP V-Scaling** enabled
 - The **NegPiP Negative Target** setting is not used; it always works as `Image only`
-- While weights are in effect, Forge Neo's **Sparse Attention Integrated** does not speed up the generation. The picture is not harmed
+- While weights are in effect, Forge Neo's **Sparse Attention Integrated** has no effect, and generation runs at the normal speed
 - Only txt2img with the INT8 checkpoint and P-H3-Image's text encoder has been tested. The [minimax-h3-forge-neo](https://github.com/eduardoabreu81/minimax-h3-forge-neo) extension is supported in the code, but has not been tested with real generations, video included
 
 ## More Information
