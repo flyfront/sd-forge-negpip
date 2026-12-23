@@ -9,6 +9,7 @@ import torch
 from lib_negpip import IS_NEO, INCOMPATIBLE_EXTENSIONS
 from lib_negpip import weighting
 from lib_negpip.anima import patch_anima_negpip
+from lib_negpip.h3 import is_minimax_h3, patch_h3_negpip
 from lib_negpip.krea import patch_krea2_negpip
 from lib_negpip import moss
 from lib_negpip.moss import is_moss_image, patch_moss_negpip
@@ -51,7 +52,7 @@ def _verify_ext(p: "StableDiffusionProcessing"):
 
 class NegPiP(scripts.Script):
     sorting_priority = 18139  # right below Krea2 Enhancer (18138)
-    _patched: list[bool] = [False, False, False, False]
+    _patched: list[bool] = [False, False, False, False, False]
 
     def __init__(self):
         self.active: bool = False
@@ -60,6 +61,7 @@ class NegPiP(scripts.Script):
         self.is_anima: bool
         self.is_krea2: bool
         self.is_moss: bool
+        self.is_h3: bool
         self.is_hr: bool
 
         self.tokenizer: torch.nn.Module
@@ -90,6 +92,7 @@ class NegPiP(scripts.Script):
         self.is_anima = False
         self.is_krea2 = False
         self.is_moss = False
+        self.is_h3 = False
         self.is_hr = False
 
         self.tokenizer = None
@@ -108,6 +111,7 @@ class NegPiP(scripts.Script):
         patch_anima_negpip(NegPiP, unpatch=True)
         patch_krea2_negpip(NegPiP, unpatch=True)
         patch_moss_negpip(NegPiP, unpatch=True)
+        patch_h3_negpip(NegPiP, unpatch=True)
 
     def title(self):
         return "NegPiP"
@@ -126,7 +130,7 @@ class NegPiP(scripts.Script):
                 value=1.0,
                 step=0.05,
                 label="Strength",
-                info="Krea 2 / MOSS-Image only. Scales the attention values (V) of weighted tokens: sign(w) * |w| ** Strength",
+                info="Krea 2 / MOSS-Image / MiniMax H3 only. Scales the attention values (V) of weighted tokens: sign(w) * |w| ** Strength",
             )
 
         # outside the accordion: it applies with V-Scaling off too, and pasting the
@@ -165,8 +169,17 @@ class NegPiP(scripts.Script):
             self.is_anima = model_type == "Anima"
             self.is_krea2 = model_type == "Krea2"
             self.is_moss = is_moss_image(p.sd_model)
+            self.is_h3 = is_minimax_h3(p.sd_model)
+            strength = normalize_v_scaling(v_scaling, v_strength)
 
-            if self.is_anima:
+            if self.is_h3:
+                # always "Image only": with the text reading the flipped values too, negative
+                # weights hardly work on H3. Recorded as such below
+                image_only = True
+                # positive weights only exist in V-Scaling; without it, leave their brackets in
+                # the prompt as Forge does
+                active = any_negative(p) or (strength > 0.0 and any_weighted(p))
+            elif self.is_anima:
                 active = any_negative(p)
             elif self.is_moss:
                 # as for Krea 2, but a layout prompt (JSON) never counts as weighted
@@ -191,12 +204,14 @@ class NegPiP(scripts.Script):
                 if self.is_moss:
                     if not patch_moss_negpip(NegPiP):
                         return
+                elif self.is_h3:
+                    if not patch_h3_negpip(NegPiP):
+                        return
                 else:
                     patch_krea2_negpip(NegPiP)
                 weighting.set_image_only(image_only)
                 if not image_only:
                     print(f"{TARGET_LABEL}: {TARGET_IMAGE_TEXT}")
-                strength = normalize_v_scaling(v_scaling, v_strength)
                 if strength > 0.0:
                     weighting.scope_v_scaling_method(p, "setup_conds", strength)
                     weighting.scope_v_scaling_method(p, "calculate_hr_conds", strength)
@@ -276,7 +291,7 @@ class NegPiP(scripts.Script):
         self.is_hr = True
 
     def denoiser_callback(self, params: CFGDenoiserParams):
-        if (not self.active) or self.is_anima or self.is_krea2 or self.is_moss:
+        if (not self.active) or self.is_anima or self.is_krea2 or self.is_moss or self.is_h3:
             return
 
         conds_list = []
