@@ -8,15 +8,19 @@ from backend.sampling import condition, sampling_function
 
 def hook_compile_conditions(remove: bool):
     if remove:
-        if hasattr(condition, "orig_forward"):
-            condition.compile_conditions = condition.orig_forward
-            sampling_function.compile_conditions = condition.orig_forward
-            del condition.orig_forward
+        for module in (condition, sampling_function):
+            if getattr(module.compile_conditions, "_negpip", False):
+                module.compile_conditions = module.compile_conditions._negpip_orig
         return
 
-    condition.orig_forward = condition.compile_conditions
+    if getattr(condition.compile_conditions, "_negpip", False):
+        return
 
-    @wraps(condition.orig_forward)
+    # keep the original in the closure rather than on the module, so that hooking
+    # twice cannot make the wrapper call itself
+    orig_compile_conditions = condition.compile_conditions
+
+    @wraps(orig_compile_conditions)
     def compile_conditions(cond):
         if cond is None:
             return None
@@ -30,7 +34,9 @@ def hook_compile_conditions(remove: bool):
                 )
             return [dict(cross_attn=cross_attn, model_conds=model_conds)]
 
-        return condition.orig_forward(cond)
+        return orig_compile_conditions(cond)
 
+    compile_conditions._negpip = True
+    compile_conditions._negpip_orig = orig_compile_conditions
     condition.compile_conditions = compile_conditions
     sampling_function.compile_conditions = compile_conditions

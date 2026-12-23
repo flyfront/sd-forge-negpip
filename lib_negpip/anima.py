@@ -1,5 +1,6 @@
 # https://github.com/david419kr/sd-webui-negpip/blob/main/scripts/negpip.py
 
+import weakref
 from functools import wraps
 from typing import TYPE_CHECKING, Optional
 
@@ -20,18 +21,43 @@ from lib_negpip.conditioning import hook_compile_conditions
 from modules import shared
 
 
+# weak references: after a generation that failed (out of memory), a strong one would keep
+# the weights of this model in VRAM while Forge loads the next
+_PATCHED_MODEL: Optional[weakref.ref] = None
+_PATCHED_DIT: Optional[weakref.ref] = None
+
+
 def patch_anima_negpip(cls: "NegPiP", *, unpatch=False):
+    global _PATCHED_MODEL, _PATCHED_DIT
+
     if unpatch != cls._patched[1]:
         return
 
-    cls._patched[1] = not cls._patched[1]
+    if unpatch:
+        # shared.sd_model may be another model by now: a generation that failed
+        # never reaches postprocess, so the hooks stay until the next one
+        if _PATCHED_MODEL is not None and (model := _PATCHED_MODEL()) is not None:
+            _hook_get_learned_conditioning(model, True)
+        if _PATCHED_DIT is not None and (dit := _PATCHED_DIT()) is not None:
+            _hook_dit_forward(dit, True)
+        _hook_forwards(True)
+        hook_compile_conditions(True)
+
+        _PATCHED_MODEL = None
+        _PATCHED_DIT = None
+        cls._patched[1] = False
+        return
 
     model: "AnimaEngine" = shared.sd_model
     dit: "Anima" = model.forge_objects.unet.model.diffusion_model
-    _hook_get_learned_conditioning(model, unpatch)
-    _hook_dit_forward(dit, unpatch)
-    _hook_forwards(unpatch)
-    hook_compile_conditions(unpatch)
+    _hook_get_learned_conditioning(model, False)
+    _hook_dit_forward(dit, False)
+    _hook_forwards(False)
+    hook_compile_conditions(False)
+
+    _PATCHED_MODEL = weakref.ref(model)
+    _PATCHED_DIT = weakref.ref(dit)
+    cls._patched[1] = True
 
 
 # ================================================================================ #
@@ -39,12 +65,15 @@ def patch_anima_negpip(cls: "NegPiP", *, unpatch=False):
 
 def _hook_get_learned_conditioning(model: "AnimaEngine", remove: bool):
     if remove:
-        if hasattr(model, "orig_forward"):
-            model.get_learned_conditioning = model.orig_forward
-            del model.orig_forward
+        if hasattr(model, "_negpip_orig_get_learned_conditioning"):
+            model.get_learned_conditioning = model._negpip_orig_get_learned_conditioning
+            del model._negpip_orig_get_learned_conditioning
         return
 
-    model.orig_forward = model.get_learned_conditioning
+    if hasattr(model, "_negpip_orig_get_learned_conditioning"):
+        return
+
+    orig_get_learned_conditioning = model.get_learned_conditioning
 
     # Forge Neo 2.29.2 renamed the engine (AnimaTextProcessingEngine -> Qwen06Engine)
     engine: "AnimaTextProcessingEngine" = getattr(
@@ -52,9 +81,9 @@ def _hook_get_learned_conditioning(model: "AnimaEngine", remove: bool):
     ) or model.text_processing_engine_qwen
 
     @torch.inference_mode()
-    @wraps(model.orig_forward)
+    @wraps(orig_get_learned_conditioning)
     def negpip_learned_conditioning(prompt: "SdConditioning"):
-        conds = model.orig_forward(prompt)
+        conds = orig_get_learned_conditioning(prompt)
         assert isinstance(conds, list)
         assert len(prompt) == len(conds)
 
@@ -94,6 +123,7 @@ def _hook_get_learned_conditioning(model: "AnimaEngine", remove: bool):
             "c_negpip_mask": torch.stack(negpip_mask, dim=0),
         }
 
+    model._negpip_orig_get_learned_conditioning = orig_get_learned_conditioning
     model.get_learned_conditioning = negpip_learned_conditioning
 
 

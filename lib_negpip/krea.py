@@ -1,5 +1,6 @@
 # https://github.com/blue-pen5805/ComfyUI-krea2-negpip
 
+import weakref
 from functools import wraps
 from typing import TYPE_CHECKING, Optional
 
@@ -24,8 +25,10 @@ from lib_negpip.conditioning import hook_compile_conditions
 from lib_negpip.weighting import collapse_mask, neutralize_whitespace, split_weights, v_scaling_strength
 from modules import shared
 
-_PATCHED_MODEL = None
-_PATCHED_DIT = None
+# weak references: after a generation that failed (out of memory), a strong one would keep
+# the weights of this model in VRAM while Forge loads the next
+_PATCHED_MODEL: Optional[weakref.ref] = None
+_PATCHED_DIT: Optional[weakref.ref] = None
 
 
 def patch_krea2_negpip(cls: "NegPiP", *, unpatch=False):
@@ -35,11 +38,11 @@ def patch_krea2_negpip(cls: "NegPiP", *, unpatch=False):
         return
 
     if unpatch:
-        if _PATCHED_MODEL is not None:
-            _hook_get_learned_conditioning(_PATCHED_MODEL, True)
-        if _PATCHED_DIT is not None:
-            _hook_dit_forward(_PATCHED_DIT, True)
-            _hook_attn_forwards(_PATCHED_DIT, True)
+        if _PATCHED_MODEL is not None and (model := _PATCHED_MODEL()) is not None:
+            _hook_get_learned_conditioning(model, True)
+        if _PATCHED_DIT is not None and (dit := _PATCHED_DIT()) is not None:
+            _hook_dit_forward(dit, True)
+            _hook_attn_forwards(dit, True)
         hook_compile_conditions(True)
 
         _PATCHED_MODEL = None
@@ -54,8 +57,8 @@ def patch_krea2_negpip(cls: "NegPiP", *, unpatch=False):
     _hook_attn_forwards(dit, False)
     hook_compile_conditions(False)
 
-    _PATCHED_MODEL = model
-    _PATCHED_DIT = dit
+    _PATCHED_MODEL = weakref.ref(model)
+    _PATCHED_DIT = weakref.ref(dit)
     cls._patched[2] = True
 
 
@@ -253,7 +256,8 @@ def _encode_line(
     elif mask.shape[1] > cond.shape[1]:
         mask = mask[:, : cond.shape[1]]
 
-    cond, mask = _reshape_conditioning_for_dit(cond, mask, _PATCHED_DIT)
+    dit = _PATCHED_DIT() if _PATCHED_DIT is not None else None
+    cond, mask = _reshape_conditioning_for_dit(cond, mask, dit)
 
     return cond, mask.to(device=cond.device, dtype=cond.dtype)
 

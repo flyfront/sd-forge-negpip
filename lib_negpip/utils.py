@@ -35,28 +35,24 @@ def have_negative(prompts: list[str]) -> bool:
     return any(has_negative(p) for p in prompts)
 
 
-def any_negative(p: "StableDiffusionProcessing") -> bool:
-    return any(
-        [
-            have_negative(p.prompts),
-            have_negative(p.negative_prompts),
-            have_negative(getattr(p, "hr_prompts", None) or ""),
-            have_negative(getattr(p, "hr_negative_prompts", None) or ""),
-        ]
-    )
-
-
-def any_weighted(p: "StableDiffusionProcessing") -> bool:
-    from backend.text_processing.emphasis import uses_emphasis
-
-    prompts = [
+def all_prompts(p: "StableDiffusionProcessing") -> list[str]:
+    """the positive and negative prompts of the batch, those of the hires pass included"""
+    return [
         *p.prompts,
         *p.negative_prompts,
         *(getattr(p, "hr_prompts", None) or []),
         *(getattr(p, "hr_negative_prompts", None) or []),
     ]
 
-    return any(uses_emphasis(x) for x in prompts)
+
+def any_negative(p: "StableDiffusionProcessing") -> bool:
+    return have_negative(all_prompts(p))
+
+
+def any_weighted(p: "StableDiffusionProcessing") -> bool:
+    from backend.text_processing.emphasis import uses_emphasis
+
+    return any(uses_emphasis(x) for x in all_prompts(p))
 
 
 TARGET_LABEL = "NegPiP Negative Target"
