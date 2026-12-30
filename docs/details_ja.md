@@ -2,7 +2,7 @@
 
 [English](details.md) | [README に戻る](../README_ja.md)
 
-MOSS-Image、Krea 2、MiniMax-H3-Image でプロンプトの重みをどう適用しているか、大元の sd-webui-negpip と何が違うかの説明です。拡張を使うだけなら読む必要はありません。
+MOSS-Image、Krea 2、MiniMax-H3-Image でプロンプトの重みをどう適用しているか、hako-mikan 版の sd-webui-negpip と何が違うかの説明です。拡張を使うだけなら読む必要はありません。
 
 ## MOSS-Image のプロンプト重み付け
 
@@ -47,17 +47,17 @@ Forge Neo で MiniMax H3 を動かす拡張、[pruna-P-H3-Image-forge-neo](https
 
 対応していないテキストエンコーダなどで重みを適用できないときは、コンソールに `NegPiP Disabled (MiniMax H3: ...)` か、理由を示す `NegPiP: ...` を表示し、重みなしで生成を続けます。
 
-## 大元の sd-webui-negpip との違い
+## hako-mikan 版 sd-webui-negpip との違い
 
-hako-mikan の大元の [sd-webui-negpip](https://github.com/hako-mikan/sd-webui-negpip) は Forge Neo で Z-Image、Anima、Krea 2、MOSS-Image(Forge Neo 組み込み対応のみ)に対応しています。この fork は Haoming02 の移植版から派生しており、そちらが新しいアーキテクチャに対して独自の方式を採ったため、Anima、MOSS-Image、Krea 2 では素の `(word:-1.0)` の場合でも両者の挙動が異なります。両方を同時にインストールしないでください。比較するときは Extensions タブで片方を無効にしてください。
+NegPiP の原作である hako-mikan 版の [sd-webui-negpip](https://github.com/hako-mikan/sd-webui-negpip) は、Forge Neo で Z-Image、Anima、Krea 2、MOSS-Image(Forge Neo 組み込み対応のみ)に対応しています。この fork は Haoming02 の移植版から派生しており、そちらが新しいアーキテクチャに対して独自の方式を採ったため、Anima、MOSS-Image、Krea 2 では素の `(word:-1.0)` の場合でも両者の挙動が異なります。両方を同時にインストールしないでください。比較するときは Extensions タブで片方を無効にしてください。
 
-この節は、大元の 2026-12-30 の更新時点の、既定の設定での動作を説明しています。方式の説明は、コードと README を読んで書いたものです。Anima と MOSS-Image は、実際の生成でも比べました(この節の最後を参照)。
+この節は、hako-mikan 版の 2026-12-30 の更新時点の、既定の設定での動作を説明しています。方式の説明は、コードと README を読んで書いたものです。Anima と MOSS-Image は、実際の生成でも比べました(この節の最後を参照)。
 
-- Anima と MOSS-Image での方式: 今はどちらも、語をプロンプトに残したまま、その語自身のトークン位置の attention value を変えます。大元はこの更新まで、語を単独でエンコードしてプロンプトの後ろに足していました。Settings > NegPiP の設定をオフにしたときと、Regional Prompter で領域を分割していて Regional Prompter 側の NegPiP がオフのときは、今もその方式です。違うのは値の変え方です。この fork は符号を反転します。大元は、プロンプト内のほかの語の平均を基準に `平均 + 重み × (値 - 平均)` へ動かすので、その語がプロンプトのほかの部分と共通して持つ成分は差し引かれません。この fork でも MOSS-Image と Krea 2 で似た方式を試しましたが、絵の崩れが減る一方で `-1` の効きも弱まったため、採用していません
-- Krea 2 での方式: 大元は今も `(word:-1.0)` をプロンプトから取り除き、その語を単独でエンコードし、そのトークンを conditioning に追加して attention value を反転します。反転した値は画像トークンもテキストトークンも読みます。この fork は語をプロンプトに残し、既定では反転した値を画像トークンだけが読みます。その結果、こちらではトークン列を変えずにプロンプトをエンコードしますが、大元はトークン列そのものが変わるので、構図もそれに合わせて動きます。一方で、大元の語は周囲のテキストから一切見えませんが、こちらではテキストエンコーダが文脈の中でその語を読むため、概念の一部が後続の語に残ることがあります。`(red:-1.0) apple` のような属性の否定は大元の方がきれいに抜けるかもしれません
-- 重みの尺度: MOSS-Image では、大元は上の式に重みを数値どおり使うので、`-2` は `-1` より強くなります。Krea 2 では、大元の README によると符号だけが効きます。この fork では V-Scaling オフのとき、MOSS-Image と Krea 2 の attention value に反映されるのは重みの符号だけです(MOSS-Image の `-1` と `0` の間の重みを除く)。大きさは `(word:1.5)` と同じくテキストエンコーダの出力に適用されるため、`-0.5` は `-1` より弱くなりますが、`-2` にしても変化は比較的小さめです。階調が欲しいときは「NegPiP V-Scaling」を有効にしてください。画像トークンが `sign(weight) × abs(weight) ** Strength` を読みます。数値は両者で互換ではありません
-- 正の重み: 大元は、MOSS-Image では NegPiP が有効なあいだ同じ式で適用するようになりましたが、Krea 2 では適用しません。この fork はどちらでも適用します(MOSS-Image と Krea 2 の節を参照)
-- SD1 と SDXL は、この fork でも大元の方式と尺度のままです。そこでは大元と同じく `(word:-2.0)` は `(word:-1.0)` の 2 倍の強さになります
-- 同じ点: MOSS-Image では、どちらも joint block の attention value だけを変え、既定では変えた値を画像トークンだけが読みます。Krea 2 では 2026-09 に行った `-1.0` の並列比較で同等の結果が得られました。ただし、これはこの fork の以前の動作(`Image + Text`)での比較で、新しい既定と大元はまだ比較していません
-- Anima と MOSS-Image での比較(2026-12-31): `FFF_ANIMA-Alba-v1` と `moss_image_sft`(どちらも INT8)で、題材 5 つを seed 4 つずつ、重みは `-1`、V-Scaling オフで比べました。縮小した画像を目で見た判定です。MOSS-Image では、この fork の方が消したいものがよく消えますが、絵全体の明るさや人物の印象まで変わることがありました。大元は元の絵に近いままですが、車やクッションなどが残ることがありました。Anima の効きはほぼ同じで、部屋の題材では大元の方が構図を保ちました。負の語を 3 つ使っても、絵が色の塊になるような崩れはどちらにも出ませんでした
+- Anima と MOSS-Image での方式: 今はどちらも、語をプロンプトに残したまま、その語自身のトークン位置の attention value を変えます。hako-mikan 版はこの更新まで、語を単独でエンコードしてプロンプトの後ろに足していました。Settings > NegPiP の設定をオフにしたときと、Regional Prompter で領域を分割していて Regional Prompter 側の NegPiP がオフのときは、今もその方式です。違うのは値の変え方です。この fork は符号を反転します。hako-mikan 版は、プロンプト内のほかの語の平均を基準に `平均 + 重み × (値 - 平均)` へ動かすので、その語がプロンプトのほかの部分と共通して持つ成分は差し引かれません。この fork でも MOSS-Image と Krea 2 で似た方式を試しましたが、絵の崩れが減る一方で `-1` の効きも弱まったため、採用していません
+- Krea 2 での方式: hako-mikan 版は今も `(word:-1.0)` をプロンプトから取り除き、その語を単独でエンコードし、そのトークンを conditioning に追加して attention value を反転します。反転した値は画像トークンもテキストトークンも読みます。この fork は語をプロンプトに残し、既定では反転した値を画像トークンだけが読みます。その結果、こちらではトークン列を変えずにプロンプトをエンコードしますが、hako-mikan 版はトークン列そのものが変わるので、構図もそれに合わせて動きます。一方で、hako-mikan 版の語は周囲のテキストから一切見えませんが、こちらではテキストエンコーダが文脈の中でその語を読むため、概念の一部が後続の語に残ることがあります。`(red:-1.0) apple` のような属性の否定は hako-mikan 版の方がきれいに抜けるかもしれません
+- 重みの尺度: MOSS-Image では、hako-mikan 版は上の式に重みを数値どおり使うので、`-2` は `-1` より強くなります。Krea 2 では、hako-mikan 版の README によると符号だけが効きます。この fork では V-Scaling オフのとき、MOSS-Image と Krea 2 の attention value に反映されるのは重みの符号だけです(MOSS-Image の `-1` と `0` の間の重みを除く)。大きさは `(word:1.5)` と同じくテキストエンコーダの出力に適用されるため、`-0.5` は `-1` より弱くなりますが、`-2` にしても変化は比較的小さめです。階調が欲しいときは「NegPiP V-Scaling」を有効にしてください。画像トークンが `sign(weight) × abs(weight) ** Strength` を読みます。数値は両者で互換ではありません
+- 正の重み: hako-mikan 版は、MOSS-Image では NegPiP が有効なあいだ同じ式で適用するようになりましたが、Krea 2 では適用しません。この fork はどちらでも適用します(MOSS-Image と Krea 2 の節を参照)
+- SD1 と SDXL は、この fork でも hako-mikan 版の方式と尺度のままです。そこでは hako-mikan 版と同じく `(word:-2.0)` は `(word:-1.0)` の 2 倍の強さになります
+- 同じ点: MOSS-Image では、どちらも joint block の attention value だけを変え、既定では変えた値を画像トークンだけが読みます。Krea 2 では 2026-09 に行った `-1.0` の並列比較で同等の結果が得られました。ただし、これはこの fork の以前の動作(`Image + Text`)での比較で、新しい既定と hako-mikan 版はまだ比較していません
+- Anima と MOSS-Image での比較(2026-12-31): `FFF_ANIMA-Alba-v1` と `moss_image_sft`(どちらも INT8)で、題材 5 つを seed 4 つずつ、重みは `-1`、V-Scaling オフで比べました。縮小した画像を目で見た判定です。MOSS-Image では、この fork の方が消したいものがよく消えますが、絵全体の明るさや人物の印象まで変わることがありました。hako-mikan 版は元の絵に近いままですが、車やクッションなどが残ることがありました。Anima の効きはほぼ同じで、部屋の題材では hako-mikan 版の方が構図を保ちました。負の語を 3 つ使っても、絵が色の塊になるような崩れはどちらにも出ませんでした
 

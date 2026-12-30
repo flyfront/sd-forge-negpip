@@ -2,7 +2,7 @@
 
 [日本語版](details_ja.md) | [Back to the README](../README.md)
 
-How this extension applies prompt weights on MOSS-Image, Krea 2 and MiniMax-H3-Image, and how it differs from the original sd-webui-negpip. You do not need this page to use the extension.
+How this extension applies prompt weights on MOSS-Image, Krea 2 and MiniMax-H3-Image, and how it differs from hako-mikan's original sd-webui-negpip. You do not need this page to use the extension.
 
 ## MOSS-Image Prompt Weighting
 
@@ -47,7 +47,7 @@ This works with the extensions that run MiniMax H3 in Forge Neo, [pruna-P-H3-Ima
 
 If the weights cannot be applied, for example with an unsupported text encoder, the console prints `NegPiP Disabled (MiniMax H3: ...)` or a line starting with `NegPiP:` that gives the reason, and the generation continues without them.
 
-## Differences from the original sd-webui-negpip
+## Differences from hako-mikan's original sd-webui-negpip
 
 The original [sd-webui-negpip](https://github.com/hako-mikan/sd-webui-negpip) by hako-mikan supports Z-Image, Anima, Krea 2 and MOSS-Image (Forge Neo's built-in support only) on Forge Neo. This fork descends from Haoming02's port, which took its own approach for the newer architectures, so on Anima, MOSS-Image and Krea 2 the two extensions behave differently even for the plain `(word:-1.0)` case. Do not install both at once; disable one in the Extensions tab when comparing.
 
