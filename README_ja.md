@@ -19,7 +19,7 @@ Forge Neo の「Extensions → Install from URL」に次の URL を入力し、�
 https://github.com/flyfront/sd-forge-negpip
 ```
 
-大元の [sd-webui-negpip](https://github.com/hako-mikan/sd-webui-negpip) と同時には使えません。入れている場合は、どちらかを無効にしてください。
+NegPiP の原作である hako-mikan 版の [sd-webui-negpip](https://github.com/hako-mikan/sd-webui-negpip) と同時には使えません。入れている場合は、どちらかを無効にしてください。
 
 <details>
 <summary>以前に neo-krea2-emphasis などのブランチでインストールした場合</summary>
@@ -27,6 +27,24 @@ https://github.com/flyfront/sd-forge-negpip
 `neo-krea2-emphasis` は今のところ `neo` と同じ内容で更新されていますが、いずれ更新を止める予定です。`neo-moss` と `neo-krea2` はすでに更新を止めています。`extensions/sd-forge-negpip` の中で `git switch neo` を実行し、`neo` に切り替えてください。
 
 </details>
+
+## hako-mikan 版 sd-webui-negpip との違い
+
+NegPiP の原作である hako-mikan 版も、Forge Neo に対応しています。使うモデルで選んでください(2026-12-30 時点の hako-mikan 版との比較)。
+
+| モデル | この拡張 | hako-mikan 版 |
+| --- | --- | --- |
+| Krea 2 | 負の重みと正の重み。V-Scaling で強弱を調整できる | 負の重みのみ。強弱は付けられない |
+| MiniMax-H3-Image | 試験対応 | 非対応 |
+| MOSS-Image | Forge Neo 本体の対応と moss-image-forge-neo 拡張の両方で使える | Forge Neo 本体の対応のみ |
+| Z-Image | 非対応 | 対応 |
+| Anima | 対応 | 対応 |
+| SD1 / SDXL | 対応 | 対応(方式は同じ) |
+
+- Krea 2、MiniMax-H3-Image、moss-image-forge-neo 拡張を使うならこの拡張、Z-Image を使うなら hako-mikan 版が向いています。SD1、SDXL、Anima だけなら hako-mikan 版で足ります
+- MOSS-Image と Anima では重みの計算方法が違うため、同じプロンプトでも同じ絵にはなりません。`-1` で比べたところ、MOSS-Image ではこの拡張の方が強く効き、hako-mikan 版の方が元の絵を保つ傾向がありました。Anima の効きはほぼ同じでした(各モデル 1 つ、題材 5 つ、seed 4 つ)
+
+方式の違いは[技術的な詳細](docs/details_ja.md#hako-mikan-版-sd-webui-negpip-との違い)で説明しています。
 
 ## 使い方
 
@@ -199,4 +217,4 @@ Negative prompt: (signature), worst quality, bad quality, low quality, text, nam
 ## 詳しい情報
 
 - [負の重みが効く対象](docs/negative-target_ja.md): 2026-12 の変更の仕組みと比較結果
-- [技術的な詳細](docs/details_ja.md): MOSS-Image、Krea 2、MiniMax-H3-Image での重みの適用方法、大元の sd-webui-negpip との違い
+- [技術的な詳細](docs/details_ja.md): MOSS-Image、Krea 2、MiniMax-H3-Image での重みの適用方法、hako-mikan 版の sd-webui-negpip との違い

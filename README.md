@@ -19,7 +19,7 @@ In Forge Neo, open **Extensions → Install from URL**, enter the following URL,
 https://github.com/flyfront/sd-forge-negpip
 ```
 
-It cannot be used together with the original [sd-webui-negpip](https://github.com/hako-mikan/sd-webui-negpip). If you have both, disable one of them.
+It cannot be used together with [sd-webui-negpip](https://github.com/hako-mikan/sd-webui-negpip), the original NegPiP by hako-mikan. If you have both, disable one of them.
 
 <details>
 <summary>If you installed it earlier from neo-krea2-emphasis or another branch</summary>
@@ -27,6 +27,24 @@ It cannot be used together with the original [sd-webui-negpip](https://github.co
 `neo-krea2-emphasis` still receives the same updates as `neo`, but will stop being updated at some point. `neo-moss` and `neo-krea2` are no longer updated. Run `git switch neo` inside `extensions/sd-forge-negpip` to switch to `neo`.
 
 </details>
+
+## Differences from hako-mikan's Original sd-webui-negpip
+
+The original NegPiP by hako-mikan supports Forge Neo as well. Choose by the models you use (compared with the original as of 2026-12-30).
+
+| Model | This extension | hako-mikan's original |
+| --- | --- | --- |
+| Krea 2 | Negative and positive weights, with adjustable strength through V-Scaling | Negative weights only, without control over the strength |
+| MiniMax-H3-Image | Experimental | Not supported |
+| MOSS-Image | Works with both Forge Neo's own support and the moss-image-forge-neo extension | Forge Neo's own support only |
+| Z-Image | Not supported | Supported |
+| Anima | Supported | Supported |
+| SD1 / SDXL | Supported | Supported (same method) |
+
+- Use this extension for Krea 2, MiniMax-H3-Image or the moss-image-forge-neo extension, and the original for Z-Image. If you only use SD1, SDXL or Anima, the original is enough
+- On MOSS-Image and Anima the weights are calculated differently, so the same prompt does not give the same picture. In a comparison at `-1`, this extension tended to act more strongly on MOSS-Image, while the original stayed closer to the picture without the weight. On Anima the effect was about the same (one checkpoint per model, five subjects, four seeds)
+
+The methods are explained in [Technical Details](docs/details.md#differences-from-hako-mikans-original-sd-webui-negpip).
 
 ## How to Use
 
@@ -199,4 +217,4 @@ Negative weights work on MiniMax-H3-Image when it runs through the [pruna-P-H3-I
 ## More Information
 
 - [What Negative Weights Act On](docs/negative-target.md): how the change of 2026-12 works, with the comparison
-- [Technical Details](docs/details.md): how weights are applied on MOSS-Image, Krea 2 and MiniMax-H3-Image, and the differences from the original sd-webui-negpip
+- [Technical Details](docs/details.md): how weights are applied on MOSS-Image, Krea 2 and MiniMax-H3-Image, and the differences from hako-mikan's original sd-webui-negpip
