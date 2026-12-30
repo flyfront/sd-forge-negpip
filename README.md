@@ -28,6 +28,24 @@ It cannot be used together with the original [sd-webui-negpip](https://github.co
 
 </details>
 
+## Differences from the Original sd-webui-negpip
+
+The original supports Forge Neo as well. Choose by the models you use (compared with the original as of 2026-12-30).
+
+| Model | This extension | Original |
+| --- | --- | --- |
+| Krea 2 | Negative and positive weights, with adjustable strength through V-Scaling | Negative weights only, without control over the strength |
+| MiniMax-H3-Image | Experimental | Not supported |
+| MOSS-Image | Works with both Forge Neo's own support and the moss-image-forge-neo extension | Forge Neo's own support only |
+| Z-Image | Not supported | Supported |
+| Anima | Supported | Supported |
+| SD1 / SDXL | Supported | Supported (same method) |
+
+- Use this extension for Krea 2, MiniMax-H3-Image or the moss-image-forge-neo extension, and the original for Z-Image. If you only use SD1, SDXL or Anima, the original is enough
+- On MOSS-Image and Anima the weights are calculated differently, so the same prompt does not give the same picture. Which one works better has not been compared yet
+
+The methods are explained in [Technical Details](docs/details.md#differences-from-the-original-sd-webui-negpip).
+
 ## How to Use
 
 - To **remove** something, write `(foo:-1.0)` in the positive prompt

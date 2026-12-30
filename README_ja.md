@@ -28,6 +28,24 @@ https://github.com/flyfront/sd-forge-negpip
 
 </details>
 
+## 大元の sd-webui-negpip との違い
+
+大元も Forge Neo に対応しています。使うモデルで選んでください(2026-12-30 時点の大元との比較)。
+
+| モデル | この拡張 | 大元 |
+| --- | --- | --- |
+| Krea 2 | 負の重みと正の重み。V-Scaling で強弱を調整できる | 負の重みのみ。強弱は付けられない |
+| MiniMax-H3-Image | 試験対応 | 非対応 |
+| MOSS-Image | Forge Neo 本体の対応と moss-image-forge-neo 拡張の両方で使える | Forge Neo 本体の対応のみ |
+| Z-Image | 非対応 | 対応 |
+| Anima | 対応 | 対応 |
+| SD1 / SDXL | 対応 | 対応(方式は同じ) |
+
+- Krea 2、MiniMax-H3-Image、moss-image-forge-neo 拡張を使うならこの拡張、Z-Image を使うなら大元が向いています。SD1、SDXL、Anima だけなら大元で足ります
+- MOSS-Image と Anima では重みの計算方法が違うため、同じプロンプトでも同じ絵にはなりません。どちらがよく効くかは、まだ比べていません
+
+方式の違いは[技術的な詳細](docs/details_ja.md#大元の-sd-webui-negpip-との違い)で説明しています。
+
 ## 使い方
 
 - 取り除きたいものは、ポジティブプロンプトに `(foo:-1.0)` と書く
