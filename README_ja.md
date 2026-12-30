@@ -42,7 +42,7 @@ https://github.com/flyfront/sd-forge-negpip
 | SD1 / SDXL | 対応 | 対応(方式は同じ) |
 
 - Krea 2、MiniMax-H3-Image、moss-image-forge-neo 拡張を使うならこの拡張、Z-Image を使うなら大元が向いています。SD1、SDXL、Anima だけなら大元で足ります
-- MOSS-Image と Anima では重みの計算方法が違うため、同じプロンプトでも同じ絵にはなりません。どちらがよく効くかは、まだ比べていません
+- MOSS-Image と Anima では重みの計算方法が違うため、同じプロンプトでも同じ絵にはなりません。`-1` で比べたところ、MOSS-Image ではこの拡張の方が強く効き、大元の方が元の絵を保つ傾向がありました。Anima の効きはほぼ同じでした(各モデル 1 つ、題材 5 つ、seed 4 つ)
 
 方式の違いは[技術的な詳細](docs/details_ja.md#大元の-sd-webui-negpip-との違い)で説明しています。
 

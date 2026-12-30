@@ -42,7 +42,7 @@ The original supports Forge Neo as well. Choose by the models you use (compared 
 | SD1 / SDXL | Supported | Supported (same method) |
 
 - Use this extension for Krea 2, MiniMax-H3-Image or the moss-image-forge-neo extension, and the original for Z-Image. If you only use SD1, SDXL or Anima, the original is enough
-- On MOSS-Image and Anima the weights are calculated differently, so the same prompt does not give the same picture. Which one works better has not been compared yet
+- On MOSS-Image and Anima the weights are calculated differently, so the same prompt does not give the same picture. In a comparison at `-1`, this extension tended to act more strongly on MOSS-Image, while the original stayed closer to the picture without the weight. On Anima the effect was about the same (one checkpoint per model, five subjects, four seeds)
 
 The methods are explained in [Technical Details](docs/details.md#differences-from-the-original-sd-webui-negpip).
 
